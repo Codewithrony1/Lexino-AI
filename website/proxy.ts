@@ -160,14 +160,29 @@ export default clerkMiddleware(async (auth, req) => {
   // 4. CHAT WEBSITE: chat.lexinoai.in (Dedicated AI Chat & Workspace)
   // =========================================================================
   if (host === 'chat.lexinoai.in') {
-    // If login or signup directly requested on chat domain -> redirect to www.lexinoai.in/login
-    if (url.pathname.startsWith('/login') || url.pathname.startsWith('/sign-in')) {
-      const targetReturn = 'https://chat.lexinoai.in';
-      return NextResponse.redirect(new URL(`https://www.lexinoai.in/login?redirect_url=${encodeURIComponent(targetReturn)}`), 307);
+    // Direct /sign-in and /sign-up aliases to /login and /signup
+    if (url.pathname.startsWith('/sign-in')) {
+      const target = url.pathname.replace(/^\/sign-in/, '/login') + url.search;
+      return NextResponse.redirect(new URL(target, req.url), 307);
     }
-    if (url.pathname.startsWith('/signup') || url.pathname.startsWith('/sign-up')) {
-      const targetReturn = 'https://chat.lexinoai.in';
-      return NextResponse.redirect(new URL(`https://www.lexinoai.in/signup?redirect_url=${encodeURIComponent(targetReturn)}`), 307);
+    if (url.pathname.startsWith('/sign-up')) {
+      const target = url.pathname.replace(/^\/sign-up/, '/signup') + url.search;
+      return NextResponse.redirect(new URL(target, req.url), 307);
+    }
+
+    // Active session forward: If already authenticated and visiting /login or /signup on chat domain
+    if ((url.pathname.startsWith('/login') || url.pathname.startsWith('/signup')) && authObj.userId) {
+      const rawRedirect = url.searchParams.get('redirect_url') || url.searchParams.get('redirectUrl');
+      const safeDest = rawRedirect && !rawRedirect.includes('/login') && !rawRedirect.includes('/signup')
+        ? rawRedirect
+        : '/chat';
+      let targetUrl: URL;
+      try {
+        targetUrl = new URL(safeDest, req.url);
+      } catch {
+        targetUrl = new URL('/chat', req.url);
+      }
+      return applySecurityHeaders(NextResponse.redirect(targetUrl, 307), reqId);
     }
 
     // If marketing paths requested on chat domain -> redirect to www.lexinoai.in
@@ -216,8 +231,8 @@ export default clerkMiddleware(async (auth, req) => {
         cleanSearch.delete('redirect_url');
         cleanSearch.delete('redirectUrl');
         const searchStr = cleanSearch.toString() ? `?${cleanSearch.toString()}` : '';
-        const targetReturn = 'https://chat.lexinoai.in' + (url.pathname === '/' ? '' : url.pathname) + searchStr;
-        const loginUrl = new URL(`https://www.lexinoai.in/login?redirect_url=${encodeURIComponent(targetReturn)}`);
+        const targetReturn = url.pathname === '/' ? '/chat' : `${url.pathname}${searchStr}`;
+        const loginUrl = new URL(`/login?redirect_url=${encodeURIComponent(targetReturn)}`, req.url);
         return NextResponse.redirect(loginUrl, 307);
       }
 
@@ -329,8 +344,12 @@ export default clerkMiddleware(async (auth, req) => {
   // Default fallback
   const response = NextResponse.next();
   return applySecurityHeaders(response, reqId);
-}, () => {
+}, (req) => {
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(':')[0].toLowerCase();
+  const isLexino = host === 'lexinoai.in' || host.endsWith('.lexinoai.in');
+
   return {
+    domain: isLexino ? 'lexinoai.in' : undefined,
     signInUrl: '/login',
     signUpUrl: '/signup',
   };

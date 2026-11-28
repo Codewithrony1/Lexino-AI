@@ -949,9 +949,10 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
 
                   {/* Forgot Password */}
                   <div className="login-forgot-anchor-wrap">
-                    <a
-                      href="javascript:void(0)"
+                    <button
+                      type="button"
                       className="login-forgot-anchor"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       onClick={() => {
                         setError(null);
                         setModalMode('forgot');
@@ -959,7 +960,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                       }}
                     >
                       Forgot password?
-                    </a>
+                    </button>
                   </div>
 
                   {/* Action Submit */}
@@ -978,9 +979,14 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                 {/* Toggle to Flip to Sign Up */}
                 <div className="login-mode-switch-prompt">
                   <span>Don’t have an account?</span>
-                  <a href="javascript:void(0)" className="login-mode-switch-link" onClick={() => handleFlipCard(true)}>
+                  <button
+                    type="button"
+                    className="login-mode-switch-link"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                    onClick={() => handleFlipCard(true)}
+                  >
                     Sign up <i className="fa-solid fa-rotate" style={{ fontSize: '11px' }}></i>
-                  </a>
+                  </button>
                 </div>
 
                 {/* Trust Badges */}
@@ -1237,13 +1243,14 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                 {/* Toggle to Flip back to Sign In */}
                 <div className="login-mode-switch-prompt" style={{ marginTop: '14px' }}>
                   <span>Already have an account?</span>
-                  <a
-                    href="javascript:void(0)"
+                  <button
+                    type="button"
                     className="login-mode-switch-link"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                     onClick={() => handleFlipCard(false)}
                   >
                     Sign in <i className="fa-solid fa-rotate" style={{ fontSize: '11px' }}></i>
-                  </a>
+                  </button>
                 </div>
 
                 {/* Trust Badges */}

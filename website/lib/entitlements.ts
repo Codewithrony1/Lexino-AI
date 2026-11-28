@@ -21,9 +21,9 @@ export interface UserEntitlements {
   badgeLabel: string;
 }
 
-export const BASE_MODELS = ['llama-3.1-8b-instant', 'default'];
-export const STUDENT_MODELS = ['llama-3.1-8b-instant', 'gpt-4o', 'timetable-ai', 'default'];
-export const PRO_MODELS = ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'gpt-4o', 'claude-3-5-sonnet', 'timetable-ai', 'default'];
+export const BASE_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'default'];
+export const STUDENT_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'gpt-4o', 'timetable-ai', 'default'];
+export const PRO_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'gpt-4o', 'claude-3-5-sonnet', 'timetable-ai', 'default'];
 
 /**
  * Authoritative server-side entitlement resolution.

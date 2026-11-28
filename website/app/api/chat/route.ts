@@ -404,20 +404,20 @@ export async function POST(request: Request) {
         };
       }
     } else {
-      // Default to Groq GPT-OSS 120B / Qwen
+      // Default to Groq active models
       apiEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
       apiHeaders = {
         Authorization: `Bearer ${groqKey}`,
         'Content-Type': 'application/json',
       };
-      if (selectedModel === 'llama-3.3-70b-versatile') {
-        actualModel = 'llama-3.3-70b-versatile';
-      } else if (selectedModel === 'llama-3.1-8b-instant') {
-        actualModel = 'llama-3.1-8b-instant';
-      } else if (selectedModel === 'qwen/qwen3.6-27b') {
-        actualModel = 'qwen/qwen3.6-27b';
-      } else {
+      if (selectedModel === 'llama-3.3-70b-versatile' || selectedModel === 'openai/gpt-oss-120b' || selectedModel === 'pro') {
         actualModel = 'openai/gpt-oss-120b';
+      } else if (selectedModel === 'llama-3.1-8b-instant' || selectedModel === 'openai/gpt-oss-20b' || selectedModel === 'fast') {
+        actualModel = 'openai/gpt-oss-20b';
+      } else if (selectedModel === 'qwen/qwen3.8-27b' || selectedModel === 'qwen/qwen3.6-27b') {
+        actualModel = 'qwen/qwen3.8-27b';
+      } else {
+        actualModel = 'openai/gpt-oss-20b';
       }
       systemPrompt = getSystemPromptForRequest(activeAssistant, userIntent);
       apiBody = {
@@ -453,12 +453,30 @@ export async function POST(request: Request) {
       request.signal.addEventListener('abort', () => abortController.abort());
     }
 
-    const response = await fetch(apiEndpoint, {
+    let response = await fetch(apiEndpoint, {
       method: 'POST',
       headers: apiHeaders,
       body: JSON.stringify(apiBody),
       signal: abortController.signal,
     });
+
+    // Automatic resilience: if chosen Groq model returns error, fallback automatically
+    if (!response.ok && apiEndpoint.includes('groq.com')) {
+      const fallbackModel = actualModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b';
+      console.warn(`Groq model ${actualModel} returned ${response.status}. Retrying with resilient fallback ${fallbackModel}...`);
+      const fallbackBody = { ...apiBody, model: fallbackModel };
+      const retryResponse = await fetch(apiEndpoint, {
+        method: 'POST',
+        headers: apiHeaders,
+        body: JSON.stringify(fallbackBody),
+        signal: abortController.signal,
+      }).catch(() => null);
+
+      if (retryResponse && retryResponse.ok) {
+        response = retryResponse;
+        actualModel = fallbackModel;
+      }
+    }
 
     if (!response.ok) {
       const errorText = await response.text();
