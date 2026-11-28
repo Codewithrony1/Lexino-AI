@@ -3,42 +3,62 @@
         return ["/api/chat"];
     }
 
+    async function getFreshAuthHeaders(forceRefresh = false) {
+        const headers = { "Content-Type": "application/json" };
+        try {
+            const clerk = typeof window !== "undefined" ? window.Clerk : null;
+            if (clerk && typeof clerk.load === "function" && !clerk.loaded) {
+                await Promise.race([
+                    clerk.load().catch(() => {}),
+                    new Promise((resolve) => setTimeout(resolve, 1500))
+                ]);
+            }
+            if (clerk && clerk.session && typeof clerk.session.getToken === "function") {
+                const token = await clerk.session.getToken(forceRefresh ? { skipCache: true } : undefined);
+                if (token) {
+                    headers["Authorization"] = `Bearer ${token}`;
+                }
+            }
+        } catch (_) {}
+        return headers;
+    }
+
     async function parseErrorResponse(response) {
         const contentType = response.headers.get("content-type") || "";
 
         if (contentType.includes("application/json")) {
             const err = await response.json().catch(() => ({}));
-            const message = err?.error?.message || err?.error || err?.message;
-            return cleanClientError(response.status, message);
+            const code = err?.error;
+            const message = err?.message || err?.error?.message || err?.error;
+            return cleanClientError(response.status, message, code);
         }
 
         return cleanClientError(response.status, await response.text().catch(() => ""));
     }
 
-    function cleanClientError(status, raw = "") {
+    function cleanClientError(status, raw = "", code = "") {
         const text = String(raw || "").toLowerCase();
+        const codeStr = String(code || "").toLowerCase();
 
         if (
             status === 429 ||
+            codeStr.includes("rate_limit") ||
+            codeStr.includes("cooldown") ||
             text.includes("rate limit") ||
             text.includes("tpm") ||
-            text.includes("too many") ||
-            text.includes("context length") ||
-            (text.includes("token") && text.includes("limit"))
+            text.includes("too many")
         ) {
-            return "Token limit reached. Please wait about 1 minute.";
+            return raw || "Rate limit reached. Please wait a moment and retry.";
         }
 
         if (text.includes("failed to fetch") || text.includes("network") || text.includes("backend unreachable")) {
             return "Connection issue detected. Please retry.";
         }
 
-        if (status === 401) {
+        if (status === 401 || codeStr === "unauthorized") {
             setTimeout(() => {
-                const isProd = typeof window !== 'undefined' && window.location.hostname.endsWith('lexinoai.in');
-                const returnUrl = encodeURIComponent(window.location.href);
-                window.location.href = isProd ? `https://www.lexinoai.in/login?redirect_url=${returnUrl}` : `/login?redirect_url=/chat`;
-            }, 2000);
+                window.location.href = `/login?redirect_url=${encodeURIComponent("/chat")}`;
+            }, 1800);
             return "Session expired. Redirecting to sign in...";
         }
 
@@ -46,14 +66,12 @@
             return raw || "Access denied.";
         }
 
-        if (
-            status >= 500 ||
-            text.includes("api key") ||
-            text.includes("groq_api_key") ||
-            text.includes("organization") ||
-            text.includes("billing")
-        ) {
-            return "Server is busy right now. Please try again shortly.";
+        if (codeStr === "llm_config_missing" || codeStr === "llm_provider_auth_error") {
+            return raw || "AI service configuration issue. Please contact support.";
+        }
+
+        if (status >= 500 || codeStr === "llm_provider_error" || text.includes("temporarily busy")) {
+            return raw || "AI server is busy right now. Please try again shortly.";
         }
 
         return raw || "Something went wrong. Please try again.";
@@ -62,9 +80,9 @@
     async function getResponse(content, history = []) {
         const modelSelect = document.getElementById("modelSelect");
         const maxTokensSelect = document.getElementById("maxTokens");
-        const selectedModelValue = modelSelect ? modelSelect.value : "llama-3.3-70b-versatile";
-        const selectedMaxTokens = maxTokensSelect ? parseInt(maxTokensSelect.value, 10) : 256;
-        const maxTokens = Number.isFinite(selectedMaxTokens) ? Math.min(selectedMaxTokens, 512) : 256;
+        const selectedModelValue = modelSelect ? modelSelect.value : "openai/gpt-oss-20b";
+        const selectedMaxTokens = maxTokensSelect ? parseInt(maxTokensSelect.value, 10) : 2048;
+        const maxTokens = Number.isFinite(selectedMaxTokens) ? Math.max(selectedMaxTokens, 2048) : 2048;
 
         let stringContent = "";
         if (typeof content === "string") {
@@ -88,13 +106,23 @@
 
         for (const endpoint of endpoints) {
             try {
-                const response = await fetch(endpoint, {
+                let authHeaders = await getFreshAuthHeaders(false);
+                let response = await fetch(endpoint, {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
+                    credentials: "same-origin",
+                    headers: authHeaders,
                     body: requestBody
                 });
+
+                if (response.status === 401) {
+                    authHeaders = await getFreshAuthHeaders(true);
+                    response = await fetch(endpoint, {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: authHeaders,
+                        body: requestBody
+                    });
+                }
 
                 if (!response.ok) {
                     const message = await parseErrorResponse(response);
@@ -144,6 +172,7 @@
     }
 
     window.LexinoApi = {
-        getResponse
+        getResponse,
+        getAuthHeaders: getFreshAuthHeaders
     };
 })();

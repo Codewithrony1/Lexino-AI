@@ -2379,7 +2379,7 @@
             return html;
         }
 
-        function openChatSession(chatId) {
+        async function openChatSession(chatId) {
             if (activeChatAbortController) {
                 try { activeChatAbortController.abort(); } catch (_) {}
                 activeChatAbortController = null;
@@ -2414,7 +2414,13 @@
 
             // Lazy-load cloud messages if thread is empty but session exists on backend
             if ((!target.thread || target.thread.length === 0) && target.id) {
-                fetch(`/api/chat/sessions?sessionId=${encodeURIComponent(target.id)}`)
+                const sessionAuthHeaders = (window.LexinoApi && typeof window.LexinoApi.getAuthHeaders === 'function')
+                    ? await window.LexinoApi.getAuthHeaders(false)
+                    : {};
+                fetch(`/api/chat/sessions?sessionId=${encodeURIComponent(target.id)}`, {
+                    credentials: 'same-origin',
+                    headers: sessionAuthHeaders
+                })
                     .then((r) => r.json())
                     .then((data) => {
                         if (data.success && data.session && Array.isArray(data.session.messages) && data.session.messages.length > 0) {
@@ -2560,7 +2566,14 @@
 
         async function syncCloudSessions() {
             try {
-                const res = await fetch('/api/chat/sessions', { cache: 'no-store' });
+                let authHeaders = (window.LexinoApi && typeof window.LexinoApi.getAuthHeaders === 'function')
+                    ? await window.LexinoApi.getAuthHeaders(false)
+                    : {};
+                let res = await fetch('/api/chat/sessions', { cache: 'no-store', credentials: 'same-origin', headers: authHeaders });
+                if (res.status === 401 && window.LexinoApi && typeof window.LexinoApi.getAuthHeaders === 'function') {
+                    authHeaders = await window.LexinoApi.getAuthHeaders(true);
+                    res = await fetch('/api/chat/sessions', { cache: 'no-store', credentials: 'same-origin', headers: authHeaders });
+                }
                 if (!res.ok) return;
                 const data = await res.json();
                 if (!data.success || !Array.isArray(data.sessions)) return;
@@ -3357,32 +3370,81 @@
                 if (activeAssistantMode === 'timetable-lai') {
                     selectedModelValue = 'timetable-ai';
                 }
-                const selectedMaxTokens = maxTokensSelect ? parseInt(maxTokensSelect.value, 10) : 512;
+                const parsedMaxTokens = maxTokensSelect ? parseInt(maxTokensSelect.value, 10) : 2048;
+                const selectedMaxTokens = Number.isFinite(parsedMaxTokens) ? Math.max(parsedMaxTokens, 2048) : 2048;
 
-                const response = await fetch('/api/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    signal: activeChatAbortController.signal,
-                    body: JSON.stringify({
-                        selectedModel: selectedModelValue,
-                        activeAssistant: activeAssistantMode,
-                        maxTokens: selectedMaxTokens,
-                        content: memoryUserText,
-                        history: historyForApi,
-                        sessionId: activeChatId,
-                        clientMessageId: clientMessageId,
-                    })
+                const buildChatBody = (targetSessionId) => JSON.stringify({
+                    selectedModel: selectedModelValue,
+                    activeAssistant: activeAssistantMode,
+                    maxTokens: selectedMaxTokens,
+                    content: memoryUserText,
+                    history: historyForApi,
+                    sessionId: targetSessionId,
+                    clientMessageId: clientMessageId,
                 });
+
+                let requestHeaders = (window.LexinoApi && typeof window.LexinoApi.getAuthHeaders === 'function')
+                    ? await window.LexinoApi.getAuthHeaders(false)
+                    : { 'Content-Type': 'application/json' };
+
+                let response = await fetch('/api/chat', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: requestHeaders,
+                    signal: activeChatAbortController.signal,
+                    body: buildChatBody(activeChatId)
+                });
+
+                if (response.status === 401 && window.LexinoApi && typeof window.LexinoApi.getAuthHeaders === 'function') {
+                    requestHeaders = await window.LexinoApi.getAuthHeaders(true);
+                    response = await fetch('/api/chat', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: requestHeaders,
+                        signal: activeChatAbortController.signal,
+                        body: buildChatBody(activeChatId)
+                    });
+                }
+
+                if (response.status === 403) {
+                    const checkForbidden = await response.clone().json().catch(() => ({}));
+                    if (checkForbidden?.error === 'forbidden') {
+                        const freshSessionId = createSessionId();
+                        const currentTarget = chatSessions.find((s) => s.id === activeChatId);
+                        if (currentTarget) {
+                            currentTarget.id = freshSessionId;
+                        }
+                        activeChatId = freshSessionId;
+                        previousNormalChatId = freshSessionId;
+                        saveAllSessions();
+                        response = await fetch('/api/chat', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: requestHeaders,
+                            signal: activeChatAbortController.signal,
+                            body: buildChatBody(activeChatId)
+                        });
+                    }
+                }
 
                 typingMsg.remove();
 
                 if (!response.ok) {
                     const errData = await response.json().catch(() => ({}));
+                    if (response.status === 401) {
+                        const sessionErr = new Error('session_expired');
+                        sessionErr.status = 401;
+                        sessionErr.code = 'session_expired';
+                        throw sessionErr;
+                    }
                     if (response.status === 429 && errData.cooldownUntil) {
                         window.lexinoCooldownUntil = errData.cooldownUntil;
                         triggerCooldownTimer(errData.cooldownUntil);
                     }
-                    throw new Error(errData?.message || errData?.error || `Server error (${response.status})`);
+                    const serverErr = new Error(errData?.message || errData?.error || `Server error (${response.status})`);
+                    serverErr.status = response.status;
+                    serverErr.code = errData?.error;
+                    throw serverErr;
                 }
 
                 incrementClientSideMsgCount();
@@ -3482,6 +3544,13 @@
                     }
                 }
 
+                if (!accumulatedReply.trim()) {
+                    aiMsg.remove();
+                    const emptyErr = new Error('AI server did not return a response. Please retry.');
+                    emptyErr.code = 'llm_provider_error';
+                    throw emptyErr;
+                }
+
                 // Final immediate flush
                 textContainer.innerHTML = `<div>${renderMarkdown(accumulatedReply)}</div>`;
 
@@ -3523,28 +3592,71 @@
         function formatChatError(err) {
             const raw = (err && err.message ? String(err.message) : "Something went wrong").trim();
             const lower = raw.toLowerCase();
+            const status = err && typeof err.status === "number" ? err.status : 0;
+            const code = String((err && err.code) || "").toLowerCase();
 
-            if (lower.includes("token limit") || lower.includes("rate limit") || lower.includes("tpm") || lower.includes("too many")) {
-                return "Token limit reached. Please wait about 1 minute.";
+            if (status === 401 || code === "session_expired" || lower === "session_expired" || lower === "unauthorized") {
+                setTimeout(() => {
+                    window.location.href = `/login?redirect_url=${encodeURIComponent("/chat")}`;
+                }, 1600);
+                return "Your session expired. Redirecting to sign in...";
+            }
+
+            if (
+                status === 403 ||
+                code === "premium_model_locked" ||
+                code === "premium_locked" ||
+                lower.includes("requires a") ||
+                lower.includes("deactivated")
+            ) {
+                return raw || "This feature requires an upgraded plan or is currently unavailable.";
+            }
+
+            if (
+                code === "cooldown_active" ||
+                lower.includes("free energy") ||
+                lower.includes("cooling down") ||
+                lower.includes("priority systems")
+            ) {
+                return raw;
+            }
+
+            if (
+                status === 429 ||
+                code === "rate_limit_exceeded" ||
+                code === "llm_rate_limited" ||
+                lower.includes("token limit") ||
+                lower.includes("rate limit") ||
+                lower.includes("tpm") ||
+                lower.includes("too many")
+            ) {
+                return raw || "Rate limit reached. Please wait a moment and try again.";
             }
 
             if (lower.includes("failed to fetch") || lower.includes("network error") || lower.includes("backend unreachable") || lower.includes("connection issue")) {
                 return "Connection issue detected. Please retry.";
             }
 
+            if (code === "llm_config_missing" || code === "llm_provider_auth_error") {
+                return raw || "AI service configuration issue. Please contact support.";
+            }
+
             if (
+                code === "llm_provider_error" ||
                 lower.includes("groq_api_key") ||
                 lower.includes("hf_token") ||
-                lower.includes("unauthorized") ||
-                lower.includes("forbidden") ||
-                lower.includes("token") ||
                 lower.includes("invalid api") ||
                 lower.includes("api key") ||
                 lower.includes("organization") ||
                 lower.includes("billing") ||
+                lower.includes("temporarily busy") ||
                 lower.includes("server is busy")
             ) {
-                return "Server is busy right now. Please try again shortly.";
+                return "AI server is busy right now. Please try again shortly.";
+            }
+
+            if (raw && raw.length < 180 && !raw.startsWith("{") && !lower.includes("server error")) {
+                return raw;
             }
 
             return "Something went wrong. Please try again.";

@@ -66,7 +66,7 @@ export function buildEpistemicContextMessages(
   recentTurnLimit: number = 10
 ): EpistemicContextResult {
   const safeHistory = Array.isArray(history)
-    ? history.filter((h) => h && typeof h.content === 'string' && (h.role === 'user' || h.role === 'assistant'))
+    ? history.filter((h) => h && typeof h.content === 'string' && h.content.trim().length > 0 && (h.role === 'user' || h.role === 'assistant'))
     : [];
 
   let initialAnchor: string | undefined;

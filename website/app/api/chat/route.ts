@@ -48,6 +48,26 @@ function getCachedLaiConfig(): Record<string, boolean> {
 
 
 
+function buildGroqBodyForModel(modelId: string, baseBody: Record<string, any>, safeMaxTokens: number) {
+  const nextBody: Record<string, any> = {
+    ...baseBody,
+    model: modelId,
+  };
+
+  if (modelId === 'openai/gpt-oss-20b') {
+    nextBody.max_tokens = Math.max(safeMaxTokens, 2048);
+    nextBody.reasoning_effort = 'low';
+  } else if (modelId === 'openai/gpt-oss-120b') {
+    nextBody.max_tokens = Math.max(safeMaxTokens, 4096);
+    nextBody.reasoning_effort = 'medium';
+  } else {
+    delete nextBody.reasoning_effort;
+    nextBody.max_tokens = Math.max(safeMaxTokens, 2048);
+  }
+
+  return nextBody;
+}
+
 export async function POST(request: Request) {
   const { userId } = await auth();
   if (!userId) {
@@ -447,6 +467,18 @@ export async function POST(request: Request) {
       apiBody.temperature = temperature;
     }
 
+    if (apiEndpoint.includes('groq.com') && !groqKey) {
+      console.error('[Chat API] Missing GROQ_API_KEY in server environment');
+      return NextResponse.json(
+        { error: 'llm_config_missing', message: 'AI engine configuration is missing on the server.' },
+        { status: 503 }
+      );
+    }
+
+    if (apiEndpoint.includes('groq.com')) {
+      apiBody = buildGroqBodyForModel(actualModel, apiBody, safeMaxTokens);
+    }
+
     // Setup upstream abort controller linked to client request lifecycle
     const abortController = new AbortController();
     if (request.signal) {
@@ -460,28 +492,51 @@ export async function POST(request: Request) {
       signal: abortController.signal,
     });
 
-    // Automatic resilience: if chosen Groq model returns error, fallback automatically
-    if (!response.ok && apiEndpoint.includes('groq.com')) {
-      const fallbackModel = actualModel === 'openai/gpt-oss-120b' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b';
-      console.warn(`Groq model ${actualModel} returned ${response.status}. Retrying with resilient fallback ${fallbackModel}...`);
-      const fallbackBody = { ...apiBody, model: fallbackModel };
-      const retryResponse = await fetch(apiEndpoint, {
-        method: 'POST',
-        headers: apiHeaders,
-        body: JSON.stringify(fallbackBody),
-        signal: abortController.signal,
-      }).catch(() => null);
+    // Automatic resilience: if chosen Groq model returns error, try active fallback chain
+    if (!response.ok && apiEndpoint.includes('groq.com') && response.status !== 401) {
+      const fallbackCandidates = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b']
+        .filter((candidate) => candidate !== actualModel);
 
-      if (retryResponse && retryResponse.ok) {
-        response = retryResponse;
-        actualModel = fallbackModel;
+      for (const fallbackModel of fallbackCandidates) {
+        console.warn(`Groq model ${actualModel} returned ${response.status}. Retrying with resilient fallback ${fallbackModel}...`);
+        const fallbackBody = buildGroqBodyForModel(fallbackModel, apiBody, safeMaxTokens);
+        const retryResponse = await fetch(apiEndpoint, {
+          method: 'POST',
+          headers: apiHeaders,
+          body: JSON.stringify(fallbackBody),
+          signal: abortController.signal,
+        }).catch(() => null);
+
+        if (retryResponse && retryResponse.ok) {
+          response = retryResponse;
+          actualModel = fallbackModel;
+          break;
+        }
       }
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`LLM Error from ${apiEndpoint}:`, errorText);
-      return NextResponse.json({ error: 'LLM Service Provider error. Please try again.' }, { status: response.status });
+      const errorText = await response.text().catch(() => '');
+      console.error(`LLM Error from ${apiEndpoint} (status ${response.status}):`, errorText);
+
+      if (response.status === 429) {
+        return NextResponse.json(
+          { error: 'llm_rate_limited', message: 'AI provider is handling high traffic. Please retry in a few seconds.' },
+          { status: 429 }
+        );
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        return NextResponse.json(
+          { error: 'llm_provider_auth_error', message: 'AI provider authentication issue on server. Please contact support.' },
+          { status: 503 }
+        );
+      }
+
+      return NextResponse.json(
+        { error: 'llm_provider_error', message: 'AI model service is temporarily busy. Please try again shortly.' },
+        { status: 503 }
+      );
     }
 
     // 3. Setup streaming response to client
