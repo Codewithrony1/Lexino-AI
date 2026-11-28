@@ -344,12 +344,8 @@ export default clerkMiddleware(async (auth, req) => {
   // Default fallback
   const response = NextResponse.next();
   return applySecurityHeaders(response, reqId);
-}, (req) => {
-  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(':')[0].toLowerCase();
-  const isLexino = host === 'lexinoai.in' || host.endsWith('.lexinoai.in');
-
+}, () => {
   return {
-    domain: isLexino ? 'lexinoai.in' : undefined,
     signInUrl: '/login',
     signUpUrl: '/signup',
   };
