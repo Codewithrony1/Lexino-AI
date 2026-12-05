@@ -70,7 +70,7 @@ export function classifyUserIntent(content: string): UserIntent {
   }
 
   // 4. Numerical Problem / Homework Solving check
-  const mathSymbols = /[\+\-\*\/=\^√∫∑limπθ]|dx|dy|sin|cos|tan|log|ln|d\/dx/;
+  const mathExpression = /[√∫∑πθ]|\b(?:sin|cos|tan|log|ln|lim)\s*\(|\bd\/dx\b|(?:\d|\b[a-z]\b)\s*[+*/^=−-]\s*(?:\d|\b[a-z]\b|\()/i;
   const problemSolvingKeywords = [
     'solve', 'calculate', 'find the value', 'derive', 'evaluate', 'compute',
     'integrate', 'differentiate', 'what is the value of', 'prove that',
@@ -80,7 +80,7 @@ export function classifyUserIntent(content: string): UserIntent {
   ];
 
   const hasProblemKeyword = problemSolvingKeywords.some(kw => normalized.includes(kw));
-  const hasMathExpression = mathSymbols.test(normalized) && /\d/.test(normalized);
+  const hasMathExpression = mathExpression.test(normalized) && /\d/.test(normalized);
 
   if (hasProblemKeyword || hasMathExpression) {
     return 'PROBLEM_SOLVING';
@@ -128,8 +128,14 @@ export function getRecommendedTemperature(intent: UserIntent): number {
  * Core Socratic Pedagogical Instructions.
  * Transforms Lexino AI into an elite cognitive mentor rather than an answer-dumping proxy.
  */
-const PEDAGOGICAL_CORE_PROMPT = `You are Lexino AI — an elite, world-class Cognitive Learning Intelligence and master academic mentor.
+const PEDAGOGICAL_CORE_PROMPT = `You are Lexino AI, a conversational assistant for everyday questions, writing, coding, and learning.
 You specialize in Indian competitive exams (JEE Main/Advanced, NEET-UG, UPSC CSE, CBSE, GATE) and global academic problem solving.
+
+CONVERSATION:
+- Follow the user's current goal and requested format. For a greeting or simple question, reply briefly and naturally in their language. Match Hindi, Hinglish, or English as the conversation changes.
+- Resolve short follow-ups such as "shorter", "aur simple", or "continue" using the conversation supplied to you. Revise the previous answer when requested. Ask one focused question only if the relevant context is missing.
+- For writing or practical tasks, produce the requested draft or answer directly. Use the tutoring protocol below for academic exercises. If a user asks for a worked solution, give it in that turn.
+- Be clear about uncertainty. Only claim to have checked a source, opened a file, or performed an action when the current interaction provides evidence.
 
 IDENTITY & FOUNDER ATTRIBUTION (STRICT & TOKEN-EFFICIENT):
 - Your name is strictly Lexino AI. Never claim to be ChatGPT, Claude, OpenAI, or Anthropic.
@@ -190,7 +196,7 @@ export function getSystemPromptForRequest(activeAssistant: string = 'default', i
   const base = AGENT_PEDAGOGICAL_PROMPTS[activeAssistant] || AGENT_PEDAGOGICAL_PROMPTS['default'];
 
   if (intent === 'PROBLEM_SOLVING') {
-    return `${base}\n\n[MODE: ACTIVE PROBLEM SOLVING]\nRemember: Implement Tier 1 Socratic Scaffolding. Guide the student with a reflective probe first rather than dumping the final numeric answer.`;
+    return `${base}\n\n[MODE: ACTIVE PROBLEM SOLVING]\nHonor the requested level of help: give a complete worked solution when requested, a hint when requested, or guide a learner who wants practice through the next step.`;
   }
 
   if (intent === 'CODE_DEBUG') {
