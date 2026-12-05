@@ -18,7 +18,10 @@ export const metadata: Metadata = {
 };
 
 function getLegacyChatBody() {
-  return STATIC_CHAT_HTML;
+  return STATIC_CHAT_HTML.replace(
+    '<aside class="sidebar" id="sidebar">',
+    '<div class="drawer-backdrop" aria-hidden="true" onclick="closeSidebar()"></div><aside class="sidebar" id="sidebar" aria-label="Chat sidebar">'
+  );
 }
 
 export default async function ChatPage() {
@@ -270,6 +273,86 @@ export default async function ChatPage() {
 
           #lexino-chat .chat-container:has(#chatMessages > #emptyState:only-child:not(.timetable-lai-empty):not([hidden])) .input-area {
             margin-bottom: auto;
+          }
+        }
+        #lexino-chat #sidebar {
+          position: absolute;
+          inset: 0 auto 0 0;
+          z-index: 110;
+          width: min(var(--sidebar-width), 86vw) !important;
+          min-width: 0;
+          height: auto;
+          margin: 0;
+          transform: translateX(-101%);
+          visibility: hidden;
+          transition: transform 240ms cubic-bezier(.2,.75,.25,1), visibility 0s linear 240ms;
+          will-change: auto;
+        }
+        #lexino-chat #sidebar:is([data-drawer="open"], [data-drawer="pinned"]) {
+          transform: translateX(0);
+          visibility: visible;
+          transition-delay: 0s;
+        }
+        #lexino-chat .drawer-backdrop {
+          position: absolute;
+          inset: 0;
+          z-index: 105;
+          background: rgb(0 0 0 / 32%);
+          opacity: 0;
+          visibility: hidden;
+          transition: opacity 200ms ease, visibility 0s linear 200ms;
+        }
+        #lexino-chat .container:has(> #sidebar[data-drawer="open"]) > .drawer-backdrop {
+          visibility: visible;
+          opacity: 1;
+          transition-delay: 0s;
+        }
+        #lexino-chat .mobile-menu-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          flex: 0 0 40px;
+          color: var(--text-primary);
+          background: transparent;
+          border: 0;
+        }
+        #lexino-chat .mobile-menu-btn > * { display: none !important; }
+        #lexino-chat .mobile-menu-btn::before {
+          content: '';
+          display: block;
+          width: 20px;
+          height: 14px;
+          background: linear-gradient(currentColor 0 0) top left / 100% 2px,
+                      linear-gradient(currentColor 0 0) center left / 75% 2px,
+                      linear-gradient(currentColor 0 0) bottom left / 100% 2px;
+          background-repeat: no-repeat;
+          transition: transform 200ms ease, opacity 200ms ease;
+        }
+        #lexino-chat .mobile-menu-btn[aria-expanded="true"]::before {
+          transform: scale(.86);
+          opacity: .7;
+        }
+        #lexino-chat #sidebar .sidebar-collapse-btn {
+          display: inline-flex;
+          transition: transform 210ms ease, opacity 160ms ease;
+        }
+        #lexino-chat #sidebar[data-drawer="closed"] .sidebar-collapse-btn {
+          transform: translateX(-6px);
+          opacity: 0;
+        }
+        @media (min-width: 1025px) {
+          #lexino-chat .container:has(> #sidebar[data-drawer="pinned"]) {
+            padding-left: calc(var(--sidebar-width) + 8px);
+          }
+          #lexino-chat #sidebar { inset: 8px auto 8px 8px; }
+          #lexino-chat #sidebar[data-drawer="closed"] { transform: translateX(calc(-100% - 10px)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          #lexino-chat #sidebar, #lexino-chat .drawer-backdrop,
+          #lexino-chat .mobile-menu-btn::before, #lexino-chat #sidebar .sidebar-collapse-btn {
+            transition: none;
           }
         }
       `}</style>
