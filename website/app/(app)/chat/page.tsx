@@ -135,6 +135,54 @@ export default async function ChatPage() {
           text-shadow: none;
         }
 
+        /* Use solid letter fills so the wordmark survives theme and gradient changes. */
+        #lexino-chat :is(.header-logo, .empty-state h2:has(.logo-x)) {
+          color: var(--text-primary);
+          -webkit-text-fill-color: currentColor;
+          background: none;
+          animation: none;
+          filter: none;
+          white-space: nowrap;
+          line-height: 1.2;
+        }
+        #lexino-chat .logo-x,
+        #lexino-chat .logo-sup {
+          color: var(--text-primary) !important;
+          -webkit-text-fill-color: currentColor !important;
+          background: none;
+        }
+        #lexino-chat .logo-x {
+          margin-inline: 0.015em;
+          transform: skewX(-7deg);
+        }
+        #lexino-chat .logo-sup {
+          display: inline-block;
+          top: auto;
+          vertical-align: 0.55em;
+          margin-inline-start: 0.25em;
+          padding: 0.12em 0.32em;
+          font-size: max(0.42em, 10px);
+          font-weight: 750;
+          line-height: 1.1;
+          letter-spacing: 0.025em;
+          border: 1px solid currentColor;
+          border-radius: 999px;
+        }
+
+        #lexino-chat :is(.new-chat-btn, .search-input, .model-selector-btn, .temp-chat-btn, .theme-filter-btn) {
+          border-radius: 999px;
+        }
+        #lexino-chat :is(.rail-btn, .composer-icon-btn, .composer-send-btn, .action-btn, .mobile-header-btn) {
+          border-radius: 50%;
+        }
+        #lexino-chat :is(.settings-content, .model-menu, .chat-context-menu, .mobile-header-menu, .sidebar-account-menu, .hub-control-card) {
+          border-radius: 1.25rem;
+        }
+        #lexino-chat .message.user .message-content {
+          border-radius: 1.35rem 1.35rem 0.75rem 1.35rem !important;
+        }
+        #lexino-chat .input-wrapper .ai-composer { border-radius: 1.75rem; }
+
         #lexino-chat .suggestion-chips {
           display: flex;
           flex-wrap: wrap;
