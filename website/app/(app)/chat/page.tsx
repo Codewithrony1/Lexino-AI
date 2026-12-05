@@ -119,7 +119,64 @@ export default async function ChatPage() {
   return (
     <>
       <link rel="stylesheet" href="/style.css" />
-      <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: chatMarkup }} />
+      <style>{`
+        #lexino-chat .chat-header {
+          background: var(--bg-primary);
+          border-bottom: 1px solid var(--border-color);
+          box-shadow: none;
+        }
+
+        #lexino-chat .empty-state h2 {
+          font: 650 clamp(2.75rem, 7vw, 4.75rem)/1.05 system-ui, sans-serif;
+          letter-spacing: -0.05em;
+          color: var(--text-primary);
+          background: none;
+          -webkit-text-fill-color: currentColor;
+          text-shadow: none;
+        }
+
+        #lexino-chat .suggestion-chips {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 0.5rem;
+        }
+
+        #lexino-chat .chip,
+        #lexino-chat .ai-composer {
+          color: var(--text-primary);
+          background: var(--bg-secondary);
+          border: 1px solid var(--border-color);
+          box-shadow: none;
+        }
+
+        #lexino-chat .chip { border-radius: 999px; }
+        #lexino-chat .ai-composer button:focus-visible {
+          outline: 2px solid var(--text-primary);
+          outline-offset: 2px;
+        }
+
+        @media (pointer: coarse) {
+          #lexino-chat .composer-icon-btn,
+          #lexino-chat .composer-send-btn { min-height: 44px; min-width: 44px; }
+        }
+        #lexino-chat .input-wrapper { width: min(100%, 48rem); }
+        #lexino-chat .ai-composer { border-radius: 1.5rem; }
+        #lexino-chat .ai-composer:focus-within { border-color: var(--text-secondary); }
+
+        @media (min-width: 1024px) and (min-height: 640px) {
+          #lexino-chat .chat-container:has(#chatMessages > #emptyState:only-child:not(.timetable-lai-empty):not([hidden])) .chat-messages {
+            flex: 0 1 auto;
+            margin-top: auto;
+            padding-bottom: 0.75rem;
+          }
+
+          #lexino-chat .chat-container:has(#chatMessages > #emptyState:only-child:not(.timetable-lai-empty):not([hidden])) .input-area {
+            margin-bottom: auto;
+          }
+        }
+      `}</style>
+      <div id="lexino-chat" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: chatMarkup }} />
       <script
         id="clerk-user-data"
         type="application/json"
