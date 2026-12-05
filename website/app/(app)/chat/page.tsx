@@ -156,6 +156,23 @@ export default async function ChatPage() {
           outline-offset: 2px;
         }
 
+        #lexino-chat .message-input { caret-color: currentColor; }
+        #lexino-chat .message-content pre {
+          max-width: 100%;
+          overflow-x: auto;
+        }
+        #lexino-chat .message-content img { max-width: 100%; height: auto; }
+        #lexino-chat .message-content table {
+          display: block;
+          max-width: 100%;
+          overflow-x: auto;
+        }
+        @media (max-width: 480px) {
+          #lexino-chat .composer-input-row { gap: 0.375rem; }
+          #lexino-chat .message-input { font-size: max(16px, 1rem); }
+          #lexino-chat .chip { max-width: 100%; white-space: normal; }
+        }
+
         @media (pointer: coarse) {
           #lexino-chat .composer-icon-btn,
           #lexino-chat .composer-send-btn { min-height: 44px; min-width: 44px; }
