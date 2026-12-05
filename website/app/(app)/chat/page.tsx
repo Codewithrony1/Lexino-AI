@@ -135,38 +135,70 @@ export default async function ChatPage() {
           text-shadow: none;
         }
 
-        /* Use solid letter fills so the wordmark survives theme and gradient changes. */
+        #lexino-chat {
+          --wordmark-accent: #71dfb5;
+          --sidebar-radius: 28px;
+        }
+        body[data-theme="light"] #lexino-chat { --wordmark-accent: #08664c; }
+
         #lexino-chat :is(.header-logo, .empty-state h2:has(.logo-x)) {
+          font-family: system-ui, sans-serif;
+          font-weight: 750;
+          letter-spacing: -0.055em;
+          line-height: 1.15;
+          white-space: nowrap;
           color: var(--text-primary);
           -webkit-text-fill-color: currentColor;
           background: none;
           animation: none;
           filter: none;
-          white-space: nowrap;
-          line-height: 1.2;
+          text-shadow: none;
+        }
+        #lexino-chat .header-logo {
+          font-size: clamp(1.125rem, 2vw, 1.55rem);
+        }
+        #lexino-chat .empty-state h2:has(.logo-x) {
+          font-size: clamp(2.6rem, 6vw, 4.25rem);
         }
         #lexino-chat .logo-x,
         #lexino-chat .logo-sup {
-          color: var(--text-primary) !important;
+          color: var(--wordmark-accent) !important;
           -webkit-text-fill-color: currentColor !important;
           background: none;
         }
         #lexino-chat .logo-x {
-          margin-inline: 0.015em;
-          transform: skewX(-7deg);
+          margin-inline: 0.02em;
+          transform: skewX(-6deg);
         }
         #lexino-chat .logo-sup {
           display: inline-block;
           top: auto;
-          vertical-align: 0.55em;
-          margin-inline-start: 0.25em;
-          padding: 0.12em 0.32em;
-          font-size: max(0.42em, 10px);
-          font-weight: 750;
-          line-height: 1.1;
-          letter-spacing: 0.025em;
+          vertical-align: 0.37em;
+          margin-inline-start: 0.38em;
+          padding: 0.2em 0.4em;
+          font-size: max(0.38em, 10px);
+          font-weight: 700;
+          line-height: 1;
+          letter-spacing: 0.035em;
           border: 1px solid currentColor;
-          border-radius: 999px;
+          border-radius: 0.55em;
+        }
+
+        #lexino-chat .sidebar {
+          border: 1px solid var(--border-color);
+          border-radius: var(--sidebar-radius);
+          background-clip: padding-box;
+        }
+        #lexino-chat .collapsed-rail { border-radius: inherit; }
+        #lexino-chat .sidebar-header { border-radius: var(--sidebar-radius) var(--sidebar-radius) 0 0; }
+        #lexino-chat .sidebar-footer { border-radius: 0 0 var(--sidebar-radius) var(--sidebar-radius); }
+
+        @media (min-width: 769px) {
+          #lexino-chat .sidebar { margin: 8px 0 8px 8px; }
+        }
+        @media (max-width: 768px) {
+          #lexino-chat .sidebar { border-radius: 0 var(--sidebar-radius) var(--sidebar-radius) 0; }
+          #lexino-chat .header-center { padding-left: 0 !important; gap: 8px !important; }
         }
 
         #lexino-chat :is(.new-chat-btn, .search-input, .model-selector-btn, .temp-chat-btn, .theme-filter-btn) {
