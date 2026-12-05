@@ -2966,9 +2966,11 @@
         }
 
         function useSuggestion(text) {
-            document.getElementById('messageInput').value = text;
+            const input = document.getElementById('messageInput');
+            input.value = text;
+            input.focus();
+            autoResize(input);
             updateComposerState();
-            sendMessage();
         }
 
         function triggerFileUpload() {
@@ -3670,7 +3672,9 @@
         }
 
         function handleKeyPress(event) {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+            const touchKeyboard = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+            if (!touchKeyboard || event.ctrlKey || event.metaKey) {
                 event.preventDefault();
                 sendMessage();
             }
