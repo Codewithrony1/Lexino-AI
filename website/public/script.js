@@ -550,25 +550,44 @@
             }
         }
 
+        function setDrawerState(state, moveFocus = false) {
+            const sidebar = document.getElementById('sidebar');
+            const opener = document.querySelector('#lexino-chat .mobile-menu-btn');
+            if (!sidebar || !opener) return;
+            const open = state !== 'closed';
+            sidebar.classList.remove('hidden', 'collapsed');
+            sidebar.dataset.drawer = state;
+            sidebar.inert = !open;
+            sidebar.setAttribute('aria-hidden', String(!open));
+            document.body.classList.toggle('sidebar-collapsed', !open);
+            opener.setAttribute('aria-controls', 'sidebar');
+            opener.setAttribute('aria-expanded', String(open));
+            opener.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
+            if (moveFocus) {
+                const target = open ? sidebar.querySelector('.sidebar-collapse-btn') : opener;
+                target?.focus({ preventScroll: true });
+            }
+        }
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-
-            if (window.innerWidth <= 768) {
-                sidebar.classList.toggle('hidden');
-            } else {
-                sidebar.classList.toggle('collapsed');
-            }
-            updateSidebarUI();
+            setDrawerState(sidebar?.dataset.drawer === 'closed' ? 'open' : 'closed', true);
         }
 
         function updateSidebarUI() {
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-
-            const collapsed = sidebar.classList.contains('collapsed') || sidebar.classList.contains('hidden');
-            document.body.classList.toggle('sidebar-collapsed', collapsed);
+            const preference = document.documentElement.getAttribute('data-sidebar-behavior') || 'fixed';
+            const pinned = window.matchMedia('(min-width: 1025px)').matches && preference === 'fixed';
+            setDrawerState(pinned ? 'pinned' : 'closed');
         }
+
+        window.matchMedia('(min-width: 1025px)').addEventListener('change', updateSidebarUI);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !event.defaultPrevented &&
+                document.getElementById('sidebar')?.dataset.drawer === 'open' &&
+                !document.querySelector('.settings-modal.active, .profile-modal.active, .search-panel.active')) {
+                closeSidebar();
+            }
+        });
 
         function openSettings() {
             document.getElementById('settingsModal').classList.add('active');
@@ -1661,14 +1680,7 @@
         }
 
         function closeSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            if (!sidebar) return;
-            if (window.innerWidth <= 768) {
-                sidebar.classList.add('hidden');
-            } else {
-                sidebar.classList.add('collapsed');
-            }
-            updateSidebarUI();
+            setDrawerState('closed', true);
         }
 
         function toggleRailQuickMenu(event) {
@@ -2732,11 +2744,7 @@
 
         function searchChats() {
             const sidebar = document.getElementById('sidebar');
-            if (sidebar && (sidebar.classList.contains('hidden') || sidebar.classList.contains('collapsed'))) {
-                sidebar.classList.remove('hidden');
-                sidebar.classList.remove('collapsed');
-                updateSidebarUI();
-            }
+            if (sidebar?.dataset.drawer === 'closed') setDrawerState('open');
             const panel = document.getElementById("searchPanel");
             if (panel && panel.classList.contains("active")) {
                 closeSearchPanel();
@@ -4017,15 +4025,7 @@
             const messageMoreBtn = e.target.closest(".message-actions .action-btn[title='More options']");
             const touchedChatItem = e.target.closest(".chat-item");
             
-            if (window.innerWidth <= 768 && 
-                sidebar &&
-                !sidebar.contains(e.target) && 
-                (!menuToggle || !menuToggle.contains(e.target)) &&
-                (!mobileMenuBtn || !mobileMenuBtn.contains(e.target)) &&
-                !sidebar.classList.contains('hidden')) {
-                sidebar.classList.add('hidden');
-                updateSidebarUI();
-            }
+
 
             if (settingsModal && e.target === settingsModal) {
                 closeSettings();
