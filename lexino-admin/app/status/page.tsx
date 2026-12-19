@@ -182,29 +182,29 @@ export default function StatusPage() {
             </div>
           </div>
 
-          {/* Clerk Auth Card */}
+          {/* Firebase Auth Card */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 hover:border-slate-700 transition">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <span className="text-2xl">🔐</span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-200">Clerk Identity Platform</h3>
+                  <h3 className="text-sm font-bold text-slate-200">Firebase Identity Platform</h3>
                   <p className="text-xs text-slate-500">OAuth • JWT Sessions • MFA</p>
                 </div>
               </div>
-              {getStatusBadge(statusData?.components?.clerk?.status || 'OPERATIONAL')}
+              {getStatusBadge(statusData?.components?.firebase?.status || 'OPERATIONAL')}
             </div>
             <div className="bg-slate-950 rounded-lg p-3 text-xs space-y-1.5 font-mono text-slate-400 border border-slate-850">
               <div className="flex justify-between">
                 <span>API Latency:</span>
                 <span className="text-emerald-400 font-bold">
-                  {statusData?.components?.clerk?.latencyMs || 0} ms
+                  {statusData?.components?.firebase?.latencyMs || 0} ms
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Clerk Registered Users:</span>
+                <span>Firebase Registered Users:</span>
                 <span className="text-slate-200">
-                  {statusData?.components?.clerk?.metrics?.registeredUsers || 0}
+                  {statusData?.components?.firebase?.metrics?.registeredUsers || 0}
                 </span>
               </div>
               <div className="flex justify-between">

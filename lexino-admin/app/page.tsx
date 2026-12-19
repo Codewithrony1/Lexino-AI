@@ -52,7 +52,7 @@ interface Stats {
   recentPayments: any[];
   recentAuditLogs: any[];
   dbConnected: boolean;
-  clerkConnected: boolean;
+  firebaseConnected: boolean;
 }
 
 export default function AdminDashboardPage() {
@@ -159,15 +159,15 @@ export default function AdminDashboardPage() {
             </span>
           </div>
           <p className="text-sm text-gray-400 mt-1">
-            Authoritative Clerk Identity + Neon PostgreSQL Subscription Management & Unified Audit Trail.
+            Authoritative Firebase Identity + Neon PostgreSQL Subscription Management & Unified Audit Trail.
           </p>
         </div>
 
         {/* Live Service Status */}
         <div className="flex items-center gap-2 text-xs">
-          <span className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 ${stats?.clerkConnected ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
+          <span className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 ${stats?.firebaseConnected ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
             <span className="w-2 h-2 rounded-full bg-current animate-pulse" />
-            Clerk: {stats?.clerkConnected ? 'Connected' : 'Offline'}
+            Firebase: {stats?.firebaseConnected ? 'Connected' : 'Offline'}
           </span>
           <span className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 ${stats?.dbConnected ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-amber-500/10 border-amber-500/30 text-amber-400'}`}>
             <span className="w-2 h-2 rounded-full bg-current" />
@@ -210,7 +210,7 @@ export default function AdminDashboardPage() {
       {/* Stats Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6">
         <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10">
-          <p className="text-xs text-gray-400 font-medium uppercase tracking-wider">Total Clerk Users</p>
+          <p className="text-xs text-gray-400 font-medium uppercase tracking-wider">Total Firebase Users</p>
           <h3 className="text-2xl font-bold mt-1 text-white">{stats?.totalUsers ?? '...'}</h3>
         </div>
         <div className="p-4 rounded-xl bg-cyan-500/5 border border-cyan-500/20">
@@ -236,7 +236,7 @@ export default function AdminDashboardPage() {
         <form onSubmit={handleSearch} className="flex gap-3">
           <input
             type="text"
-            placeholder="Search ANY real user by Email (e.g. user@gmail.com), Clerk ID (user_...), or Name..."
+            placeholder="Search ANY real user by Email (e.g. user@gmail.com), Firebase UID, or Name..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400 text-white placeholder-gray-500 font-mono"
@@ -285,7 +285,7 @@ export default function AdminDashboardPage() {
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
-                    Retrieving authentic accounts from Clerk & Neon...
+                    Retrieving authentic accounts from Firebase & Neon...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
@@ -338,7 +338,7 @@ export default function AdminDashboardPage() {
                               : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
                           }`}
                         >
-                          {u.syncStatus === 'MATCHED' ? '✓ Synced (Neon)' : u.syncStatus === 'NOT_SYNCED' ? 'Clerk Only' : 'Neon Only'}
+                          {u.syncStatus === 'MATCHED' ? '✓ Synced (Neon)' : u.syncStatus === 'NOT_SYNCED' ? 'Firebase Only' : 'Neon Only'}
                         </span>
                       </td>
 
@@ -441,7 +441,7 @@ export default function AdminDashboardPage() {
 
             <div className="mt-4 grid grid-cols-2 gap-4 text-xs font-mono">
               <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl">
-                <span className="text-gray-500 block">Clerk User ID</span>
+                <span className="text-gray-500 block">Firebase User ID</span>
                 <span className="text-white select-all">{selectedUser.id}</span>
               </div>
               <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl">

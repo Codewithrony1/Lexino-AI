@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getClerkServerClient } from '@/lib/clerk';
+import { getFirebaseServerClient } from '@/lib/firebase';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,69 +9,69 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+    const limit = searchParams.has('limit') ? Math.min(100, Math.max(1, Number(searchParams.get('limit')) || 50)) : Number.MAX_SAFE_INTEGER;
     const offset = (page - 1) * limit;
 
-    let clerkUsers: any[] = [];
-    let totalClerkCount = 0;
+    let firebaseUsers: any[] = [];
+    let totalFirebaseCount = 0;
 
-    // 1. Fetch Real Users from Clerk Server-side API
+    // 1. Fetch Real Users from Firebase Server-side API
     try {
-      const clerk = getClerkServerClient();
+      const firebase = getFirebaseServerClient();
       
       if (search) {
         if (search.startsWith('user_')) {
-          // Direct Clerk ID lookup
+          // Direct Firebase ID lookup
           try {
-            const singleUser = await clerk.users.getUser(search);
-            if (singleUser) clerkUsers = [singleUser];
+            const singleUser = await firebase.users.getUser(search);
+            if (singleUser) firebaseUsers = [singleUser];
           } catch (_) {
-            clerkUsers = [];
+            firebaseUsers = [];
           }
         }
         
-        if (clerkUsers.length === 0) {
+        if (firebaseUsers.length === 0) {
           // Query by email, name, username
-          const listRes = await clerk.users.getUserList({
+          const listRes = await firebase.users.getUserList({
             query: search,
             limit,
             offset,
           });
-          clerkUsers = (listRes as any).data || listRes;
+          firebaseUsers = (listRes as any).data || listRes;
         }
       } else {
         // Empty Search -> Fetch first page of all real users
-        const listRes = await clerk.users.getUserList({
+        const listRes = await firebase.users.getUserList({
           limit,
           offset,
           orderBy: '-created_at',
         });
-        clerkUsers = (listRes as any).data || listRes;
+        firebaseUsers = (listRes as any).data || listRes;
       }
 
       try {
-        totalClerkCount = await clerk.users.getCount();
+        totalFirebaseCount = await firebase.users.getCount();
       } catch (_) {
-        totalClerkCount = clerkUsers.length;
+        totalFirebaseCount = firebaseUsers.length;
       }
-    } catch (clerkErr: any) {
-      console.error('❌ [Admin Users] Clerk API fetch failure:', clerkErr);
+    } catch (firebaseErr: any) {
+      console.error('❌ [Admin Users] Firebase API fetch failure:', firebaseErr);
       return NextResponse.json(
-        { error: `Clerk Connection Error: ${clerkErr.message || 'Failed to communicate with Clerk'}` },
+        { error: `Firebase Connection Error: ${firebaseErr.message || 'Failed to communicate with Firebase'}` },
         { status: 500 }
       );
     }
 
-    const clerkIds = clerkUsers.map((u) => u.id);
+    const firebaseIds = firebaseUsers.map((u) => u.id);
 
-    // 2. Query Neon PostgreSQL User, Payment & Audit records for these Clerk IDs
+    // 2. Query Neon PostgreSQL User, Payment & Audit records for these Firebase IDs
     let dbUserMap = new Map<string, any>();
     let auditMap = new Map<string, any[]>();
 
-    if (process.env.DATABASE_URL && prisma && clerkIds.length > 0) {
+    if (process.env.DATABASE_URL && prisma && firebaseIds.length > 0) {
       try {
         const dbUsers = await prisma.user.findMany({
-          where: { id: { in: clerkIds } },
+          where: { id: { in: firebaseIds } },
           include: {
             payments: {
               take: 5,
@@ -83,7 +83,7 @@ export async function GET(request: Request) {
 
         if ((prisma as any)?.adminAuditLog) {
           const auditLogs = await (prisma as any).adminAuditLog.findMany({
-            where: { targetUserId: { in: clerkIds } },
+            where: { targetUserId: { in: firebaseIds } },
             orderBy: { createdAt: 'desc' },
             take: 30,
           });
@@ -98,8 +98,8 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Join Clerk Identity with Neon Subscription Data
-    const combinedUsers = clerkUsers.map((cu) => {
+    // 3. Join Firebase Identity with Neon Subscription Data
+    const combinedUsers = firebaseUsers.map((cu) => {
       const dbUser = dbUserMap.get(cu.id);
       const userAudit = auditMap.get(cu.id) || [];
       const primaryEmail =
@@ -114,8 +114,8 @@ export async function GET(request: Request) {
       const tier = dbUser?.tier || (cu.publicMetadata?.tier as string) || 'FREE';
       const subscriptionStatus =
         dbUser?.subscriptionStatus || (cu.publicMetadata?.subscriptionStatus as string) || (tier !== 'FREE' ? 'active' : 'inactive');
-      const subscriptionExpiresAt = dbUser?.subscriptionExpiresAt
-        ? dbUser.subscriptionExpiresAt.toISOString()
+      const subscriptionExpiresAt = dbUser
+        ? dbUser.subscriptionExpiresAt?.toISOString() ?? null
         : (cu.publicMetadata?.subscriptionExpiresAt as string) || null;
       const subscriptionStartedAt = dbUser?.subscriptionStartedAt
         ? dbUser.subscriptionStartedAt.toISOString()
@@ -141,7 +141,7 @@ export async function GET(request: Request) {
       };
     });
 
-    // 4. Handle Edge Case: If searching and zero Clerk users found, check if query matches an orphaned Neon user
+    // 4. Handle Edge Case: If searching and zero Firebase users found, check if query matches an orphaned Neon user
     if (search && combinedUsers.length === 0 && process.env.DATABASE_URL && prisma) {
       try {
         const orphanDbUsers = await prisma.user.findMany({
@@ -179,9 +179,9 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       users: combinedUsers,
-      totalClerkUsers: totalClerkCount,
+      totalFirebaseUsers: totalFirebaseCount,
       page,
-      limit,
+      limit: searchParams.has('limit') ? limit : combinedUsers.length,
       dbConnected: !!process.env.DATABASE_URL,
     });
   } catch (error: any) {
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { targetUserId, action, tier, months = 1, reason = 'Local Admin Action' } = body;
 
-    if (!targetUserId || !action) {
+    if (!targetUserId || !['activateStudent','activatePro','activateUnlimited','extendSubscription','deactivateSubscription','changePlan'].includes(action) || !Number.isInteger(Number(months)) || Number(months)<1 || Number(months)>120) {
       return NextResponse.json({ error: 'Missing targetUserId or action' }, { status: 400 });
     }
 
@@ -211,20 +211,6 @@ export async function POST(request: Request) {
       reason,
       adminUserId: 'local-admin',
     });
-
-    // Also update Clerk publicMetadata so the user's active session receives the change immediately
-    try {
-      const clerk = getClerkServerClient();
-      await clerk.users.updateUserMetadata(targetUserId, {
-        publicMetadata: {
-          tier: result.user.tier,
-          subscriptionStatus: result.user.subscriptionStatus,
-          subscriptionExpiresAt: result.user.subscriptionExpiresAt,
-        },
-      });
-    } catch (clerkSyncErr: any) {
-      console.warn('⚠️ [Admin Action] Note on Clerk metadata update:', clerkSyncErr.message);
-    }
 
     return NextResponse.json({
       success: true,

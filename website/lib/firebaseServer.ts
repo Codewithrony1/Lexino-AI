@@ -27,7 +27,7 @@ export const auth = cache(async () => verifySession((await cookies()).get(sessio
 function profile(u: UserRecord) {
   const [firstName, ...rest] = (u.displayName || '').split(' ');
   return {
-    id: u.uid, firstName, lastName: rest.join(' '), username: u.displayName || '',
+    id: u.uid, emailVerified: u.emailVerified, firstName, lastName: rest.join(' '), username: u.displayName || '',
     emailAddresses: [{ emailAddress: u.email || '' }], imageUrl: u.photoURL || '',
     publicMetadata: u.customClaims || {}, createdAt: Date.parse(u.metadata.creationTime),
     lastSignInAt: Date.parse(u.metadata.lastSignInTime), banned: u.disabled,

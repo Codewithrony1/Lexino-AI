@@ -101,69 +101,8 @@ export async function syncCanonicalUser(profile: CanonicalUserProfile) {
       }
     }
 
-    // 3.1. If Firebase has active tier metadata and DB is still FREE, sync Firebase metadata to DB!
-    if (dbUser && dbUser.tier === 'FREE' && tier && tier !== 'FREE') {
-      const metaExpires = subscriptionExpiresAt ? new Date(subscriptionExpiresAt) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      if (metaExpires > new Date()) {
-        console.log(`✨ [Canonical User] Syncing Firebase metadata plan (${tier}) to database for user ${userId}`);
-        try {
-          dbUser = await prisma.user.update({
-            where: { id: userId },
-            data: {
-              tier,
-              subscriptionStatus: subscriptionStatus || 'active',
-              subscriptionExpiresAt: metaExpires,
-              cooldownUntil: null,
-              messageCountToday: 0,
-            },
-          });
-        } catch (_) {}
-      }
-    }
-
-    // 4. AUTHORITATIVE PAYMENT RECOVERY & MULTI-DEVICE UNIFICATION
-    // If the user is currently evaluated as FREE, check the Payment table for any active paid order!
-    if (dbUser && dbUser.tier === 'FREE') {
-      try {
-        if ((prisma as any)?.payment) {
-          const paidPayment = await (prisma as any).payment.findFirst({
-            where: {
-              OR: [
-                { userId: dbUser.id },
-                ...(normalizedEmail ? [{ user: { email: normalizedEmail } }] : []),
-              ],
-              status: 'paid',
-            },
-            orderBy: { createdAt: 'desc' },
-          });
-
-          if (paidPayment) {
-            const now = new Date();
-            const calculatedExpiry = paidPayment.expiresAt
-              ? new Date(paidPayment.expiresAt)
-              : new Date(new Date(paidPayment.createdAt).getTime() + 30 * 24 * 60 * 60 * 1000);
-
-            if (calculatedExpiry > now) {
-              console.log(`✨ [Payment Recovery] Restoring active ${paidPayment.tier} subscription from Payment record (${paidPayment.orderId}) for user ${dbUser.id}`);
-              dbUser = await prisma.user.update({
-                where: { id: dbUser.id },
-                data: {
-                  tier: paidPayment.tier,
-                  subscriptionStatus: 'active',
-                  subscriptionStartedAt: paidPayment.createdAt,
-                  subscriptionExpiresAt: calculatedExpiry,
-                  cooldownUntil: null,
-                  messageCountToday: 0,
-                },
-              });
-            }
-          }
-        }
-      } catch (payRecErr) {
-        console.warn('⚠️ [Payment Recovery Note]:', payRecErr);
-      }
-    }
-
+    // Existing records are authoritative. Old payment history and cached claims
+    // must not reactivate a plan after an administrator revokes it.
     return dbUser;
   }
 

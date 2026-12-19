@@ -126,10 +126,7 @@ export default function OwnerPanel() {
         const premiumCount = usersData.users?.filter((u: any) => u.tier === 'PRO' || u.tier === 'STUDENT').length || 0;
         const freeCount = totalUsers - premiumCount;
         
-        // Simple heuristic to check if mock data is used (and if DB is online)
-        // If users list contains our mock accounts, we can infer DB state
-        const hasDbUrl = usersData.users?.length > 0 && !usersData.users.some((u: any) => u.id === 'user_1');
-        setDbOnline(hasDbUrl);
+        setDbOnline(Boolean(usersData.dbConnected));
 
         setStats({
           total: totalUsers,
@@ -805,9 +802,10 @@ export default function OwnerPanel() {
                             <td className="font-sm text-slate">{new Date(u.createdAt).toLocaleDateString()}</td>
                             <td>
                               <div className="actions-cell">
-                                {u.tier !== 'PRO' ? (
+                                {u.tier !== 'PRO' && (
                                   <button onClick={() => handleUserAction(u.id, 'setTier', { tier: 'PRO' })} className="action-btn cyan">Grant PRO</button>
-                                ) : (
+                                )}
+                                {u.tier !== 'FREE' && (
                                   <button onClick={() => handleUserAction(u.id, 'setTier', { tier: 'FREE' })} className="action-btn slate">Revoke</button>
                                 )}
                                 {u.tier !== 'STUDENT' && (

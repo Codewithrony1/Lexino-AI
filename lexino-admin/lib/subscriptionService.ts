@@ -1,5 +1,5 @@
 import { prisma } from './prisma';
-import { getClerkServerClient } from './clerk';
+import { getFirebaseServerClient } from './firebase';
 
 export type SubscriptionTier = 'FREE' | 'STUDENT' | 'PRO';
 
@@ -43,34 +43,32 @@ export interface CentralSubscriptionParams {
 export async function applyAdminSubscription(params: CentralSubscriptionParams) {
   const { targetUserId, action, tier, months = 1, reason = 'Local Admin Action', adminUserId = 'local-admin' } = params;
 
-  // 1. Fetch authentic Clerk user
-  const clerk = getClerkServerClient();
-  let clerkUser: any = null;
+  // 1. Fetch authentic Firebase user
+  const firebase = getFirebaseServerClient();
+  let firebaseUser: any = null;
   try {
-    clerkUser = await clerk.users.getUser(targetUserId);
+    firebaseUser = await firebase.users.getUser(targetUserId);
   } catch (err: any) {
-    throw new Error(`Clerk user lookup failed: ${err.message || 'User not found in Clerk directory'}`);
+    throw new Error(`Firebase user lookup failed: ${err.message || 'User not found in Firebase directory'}`);
   }
 
   const primaryEmail =
-    clerkUser.emailAddresses?.find((e: any) => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ||
-    clerkUser.emailAddresses?.[0]?.emailAddress ||
+    firebaseUser.emailAddresses?.find((e: any) => e.id === firebaseUser.primaryEmailAddressId)?.emailAddress ||
+    firebaseUser.emailAddresses?.[0]?.emailAddress ||
     '';
 
+  if (!firebaseUser.emailVerified || !primaryEmail) throw Error('Verified identity required');
+  if (!prisma) throw Error('Database unavailable');
   // 2. Fetch existing DB user if database is online
   let dbUser: any = null;
   if (process.env.DATABASE_URL && prisma) {
-    try {
-      dbUser = await prisma.user.findUnique({
-        where: { id: targetUserId },
-      });
-    } catch (_) {}
+    dbUser = await prisma.user.findUnique({where: {id: targetUserId}});
   }
 
   const now = new Date();
-  const oldPlan = dbUser?.tier || (clerkUser.publicMetadata?.tier as string) || 'FREE';
-  const oldStatus = dbUser?.subscriptionStatus || (clerkUser.publicMetadata?.subscriptionStatus as string) || 'inactive';
-  const oldExpiresAt = dbUser?.subscriptionExpiresAt || (clerkUser.publicMetadata?.subscriptionExpiresAt ? new Date(clerkUser.publicMetadata.subscriptionExpiresAt as string) : null);
+  const oldPlan = dbUser?.tier || (firebaseUser.publicMetadata?.tier as string) || 'FREE';
+  const oldStatus = dbUser?.subscriptionStatus || (firebaseUser.publicMetadata?.subscriptionStatus as string) || 'inactive';
+  const oldExpiresAt = dbUser?.subscriptionExpiresAt || (firebaseUser.publicMetadata?.subscriptionExpiresAt ? new Date(firebaseUser.publicMetadata.subscriptionExpiresAt as string) : null);
 
   let newPlan = oldPlan;
   let newStatus = oldStatus;
@@ -116,13 +114,12 @@ export async function applyAdminSubscription(params: CentralSubscriptionParams) 
           subscriptionStatus: newStatus,
           subscriptionStartedAt: newStatus === 'active' ? newStartedAt : null,
           subscriptionExpiresAt: newExpiresAt,
-          cooldownUntil: null,
           messageCountToday: 0,
         },
         create: {
           id: targetUserId,
           email: primaryEmail || `${targetUserId}@lexinoai.in`,
-          name: `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || 'User',
+          name: `${firebaseUser.firstName || ''} ${firebaseUser.lastName || ''}`.trim() || 'User',
           tier: newPlan,
           subscriptionStatus: newStatus,
           subscriptionStartedAt: newStatus === 'active' ? newStartedAt : null,
@@ -151,21 +148,21 @@ export async function applyAdminSubscription(params: CentralSubscriptionParams) 
         });
       }
     } catch (dbErr: any) {
-      console.warn('⚠️ [Admin Subscription] Note on Neon DB sync:', dbErr.message);
+      throw new Error('Database update failed');
     }
   }
 
-  // 4. Update in Clerk publicMetadata for instant cross-device JWT session propagation
+  // 4. Update in Firebase publicMetadata for instant cross-device JWT session propagation
   try {
-    await clerk.users.updateUserMetadata(targetUserId, {
+    await firebase.users.updateUserMetadata(targetUserId, {
       publicMetadata: {
         tier: newPlan,
         subscriptionStatus: newStatus,
         subscriptionExpiresAt: newExpiresAt ? newExpiresAt.toISOString() : null,
       },
     });
-  } catch (clerkErr: any) {
-    console.warn('⚠️ [Admin Subscription] Clerk metadata update note:', clerkErr.message);
+  } catch (firebaseErr: any) {
+    throw new Error('Plan saved to database but Firebase sync failed. Check the user before retrying.');
   }
 
   return {

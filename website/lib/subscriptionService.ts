@@ -76,15 +76,7 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
   const normalizedEmail = (email || '').toLowerCase().trim();
 
   if (!process.env.DATABASE_URL) {
-    const fakeExpiry = calculateSubscriptionExpiry(null, targetTier === 'FREE' ? 'STUDENT' : targetTier);
-    return {
-      success: true,
-      user: null,
-      expiryInfo: {
-        startedAt: fakeExpiry.startedAt,
-        expiresAt: targetTier === 'FREE' ? null : fakeExpiry.expiresAt,
-      },
-    };
+    return { success: false, user: null, expiryInfo: { startedAt: new Date(), expiresAt: null }, error: 'Database unavailable' };
   }
 
   try {
@@ -95,7 +87,7 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
     if (userId && userId !== 'unknown') {
       user = await prisma.user.findUnique({ where: { id: userId } });
     }
-    if (!user && normalizedEmail) {
+    if (!user && normalizedEmail && source !== 'admin') {
       user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     }
 
@@ -128,7 +120,7 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
         oldPlan
       );
       newStartedAt = expiryCalc.startedAt;
-      newExpiresAt = expiryCalc.expiresAt;
+      newExpiresAt = new Date(expiryCalc.expiresAt.getTime() + (months - 1) * 30 * 86400000);
       newStatus = 'active';
     }
 
@@ -141,11 +133,10 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
           subscriptionStatus: newStatus,
           subscriptionStartedAt: newStartedAt,
           subscriptionExpiresAt: newExpiresAt,
-          cooldownUntil: null,
+          ...(source === 'admin' ? {} : {cooldownUntil:null}),
           messageCountToday: 0,
         },
       });
-      console.log(`✅ [Central Subscription] Updated ${user.id} (${user.email}) to ${newPlan} [${newStatus}] until ${newExpiresAt?.toISOString() || 'never'} via ${source}`);
     } else if (userId && userId !== 'unknown') {
       user = await prisma.user.create({
         data: {
@@ -158,7 +149,6 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
           subscriptionExpiresAt: newExpiresAt,
         },
       });
-      console.log(`✅ [Central Subscription] Created new user ${userId} with ${newPlan} [${newStatus}] via ${source}`);
     }
 
     const resolvedUserId = user?.id || userId || 'unknown';
@@ -230,7 +220,7 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
         });
       }
     } catch (firebaseErr) {
-      // Non-blocking metadata note
+      if (source === 'admin') throw new Error('Plan saved to database but Firebase sync failed. Check the user before retrying.');
     }
 
     return {

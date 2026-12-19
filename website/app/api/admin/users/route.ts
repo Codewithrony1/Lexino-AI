@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = (searchParams.get('search') || '').trim();
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+  const limit = searchParams.has('limit') ? Math.min(100, Math.max(1, Number(searchParams.get('limit')) || 50)) : Number.MAX_SAFE_INTEGER;
   const offset = (page - 1) * limit;
 
   try {
@@ -107,8 +107,8 @@ export async function GET(request: Request) {
       const tier = dbUser?.tier || (cu.publicMetadata?.tier as string) || 'FREE';
       const subscriptionStatus =
         dbUser?.subscriptionStatus || (cu.publicMetadata?.subscriptionStatus as string) || (tier !== 'FREE' ? 'active' : 'inactive');
-      const subscriptionExpiresAt = dbUser?.subscriptionExpiresAt
-        ? dbUser.subscriptionExpiresAt.toISOString()
+      const subscriptionExpiresAt = dbUser
+        ? dbUser.subscriptionExpiresAt?.toISOString() ?? null
         : (cu.publicMetadata?.subscriptionExpiresAt as string) || null;
       const subscriptionStartedAt = dbUser?.subscriptionStartedAt
         ? dbUser.subscriptionStartedAt.toISOString()
@@ -139,7 +139,7 @@ export async function GET(request: Request) {
       users: combinedUsers,
       totalFirebaseUsers: totalFirebaseCount,
       page,
-      limit,
+      limit: searchParams.has('limit') ? limit : combinedUsers.length,
       dbConnected: !!process.env.DATABASE_URL,
     });
   } catch (err: any) {
@@ -163,6 +163,11 @@ export async function POST(request: Request) {
     }
 
     const client = await identityClient();
+
+    if (!process.env.DATABASE_URL) return NextResponse.json({error:'Database unavailable'}, {status:503});
+    const identity = await client.users.getUser(targetUserId);
+    const verifiedEmail = identity.emailAddresses[0]?.emailAddress?.toLowerCase();
+    if (!verifiedEmail || !identity.emailVerified) return NextResponse.json({error:'Verified email required'}, {status:409});
 
     // Ban / Unban actions
     if (action === 'banUser') {
@@ -221,12 +226,16 @@ export async function POST(request: Request) {
     } else if (action === 'deactivateSubscription' || (action === 'setTier' && (tier || '').toUpperCase() === 'FREE')) {
       centralAction = 'DEACTIVATE';
       targetTier = 'FREE';
+    } else {
+      return NextResponse.json({error:'Unknown action or tier'}, {status:400});
     }
+    if (!Number.isInteger(Number(months)) || Number(months)<1 || Number(months)>120)
+      return NextResponse.json({error:'Invalid duration'}, {status:400});
 
     const { applyCentralSubscription } = await import('../../../../lib/subscriptionService');
     const result = await applyCentralSubscription({
       userId: targetUserId,
-      email: body.email || null,
+      email: verifiedEmail,
       targetTier,
       action: centralAction,
       months: Number(months) || 1,

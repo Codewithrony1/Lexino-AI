@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getClerkServerClient } from '@/lib/clerk';
+import { getFirebaseServerClient } from '@/lib/firebase';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,23 +57,23 @@ export async function GET() {
     results.overallStatus = 'DEGRADED';
   }
 
-  // 2. Check Clerk Identity Platform
-  const clerkStart = Date.now();
+  // 2. Check Firebase Identity Platform
+  const firebaseStart = Date.now();
   try {
-    const clerk = getClerkServerClient();
-    const count = await clerk.users.getCount();
-    results.components.clerk = {
-      name: 'Clerk Authentication & Identity',
+    const firebase = getFirebaseServerClient();
+    const count = await firebase.users.getCount();
+    results.components.firebase = {
+      name: 'Firebase Authentication & Identity',
       status: 'OPERATIONAL',
-      latencyMs: Date.now() - clerkStart,
+      latencyMs: Date.now() - firebaseStart,
       metrics: { registeredUsers: count },
     };
-  } catch (clerkErr: any) {
-    results.components.clerk = {
-      name: 'Clerk Authentication & Identity',
+  } catch (firebaseErr: any) {
+    results.components.firebase = {
+      name: 'Firebase Authentication & Identity',
       status: 'DEGRADED',
-      latencyMs: Date.now() - clerkStart,
-      error: clerkErr.message || 'Clerk verification failed',
+      latencyMs: Date.now() - firebaseStart,
+      error: firebaseErr.message || 'Firebase verification failed',
     };
   }
 
