@@ -36,6 +36,7 @@ async function main() {
   const key = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   const auth = getAuth(initializeApp({ projectId:'lexinoai', ...(key ? {credential:cert(JSON.parse(key))} : {}) }));
   const summary = {eligible:0,existing:0,manualReview:0,created:0,conflicts:0,roles:0,passwords:0,google:0};
+  const pending = [];
   for (let offset=0;;offset+=100) {
     const res = await fetch('https://api.clerk.com/v1/users?limit=100&order_by=%2Bcreated_at&offset='+offset,
       {headers:{Authorization:'Bearer '+secret}});
@@ -45,7 +46,14 @@ async function main() {
       const item = candidate(user);
       if (!item) {
         summary.manualReview++;
-        if (user.public_metadata?.role) summary.roles++;
+        if (user.public_metadata?.role) {
+          summary.roles++;
+          const clean = candidate({...user,public_metadata:{}});
+          const match = clean && (await auth.getUsers([{uid:clean.uid},{email:clean.email}])).users;
+          console.log('Role review', JSON.stringify({owner:user.public_metadata.role==='OWNER',verified:!!clean,
+            google:!!clean?.providerToLink,password:!!clean?.password, matches:match?.length,
+            sameGoogle:!!clean?.providerToLink && match?.some(u=>u.providerData.some(p=>p.providerId==='google.com' && p.uid===clean.providerToLink.uid))}));
+        }
         continue;
       }
       const {claims,providerToLink,...data} = item;
@@ -53,21 +61,32 @@ async function main() {
       if (found.users.length) {
         if (found.users.length === 1 && !found.users[0].disabled && found.users[0].uid===data.uid &&
             found.users[0].email?.toLowerCase()===data.email) summary.existing++;
-        else {summary.manualReview++;summary.conflicts++;}
+        else {
+          summary.manualReview++;summary.conflicts++;
+          const other = found.users[0];
+          console.log('Conflict review',JSON.stringify({count:found.users.length,enabled:!other.disabled,
+            verified:other.emailVerified,sameEmail:other.email?.toLowerCase()===data.email,
+            sameGoogle:!!providerToLink && other.providerData.some(p=>p.providerId==='google.com' && p.uid===providerToLink.uid),
+            password:!!data.password,privileged:!!other.customClaims?.role,subscription:!!claims.tier && claims.tier!=='FREE'}));
+        }
         continue;
       }
       summary.eligible++;
       if (data.password) summary.passwords++;
       if (providerToLink) summary.google++;
-      if (!apply) continue;
+      pending.push({claims,providerToLink,data});
+    }
+    if (users.length<100) break;
+  }
+  if (apply && pending.length && (pending.length!==31 || summary.roles!==1 || summary.conflicts!==1 || summary.manualReview!==2))
+    throw Error('Unexpected account counts');
+  if (apply) for (const {data,claims,providerToLink} of pending) {
       await auth.createUser({...data,disabled:true});
       if (providerToLink) await auth.updateUser(data.uid,{providerToLink});
       if (Object.keys(claims).length) await auth.setCustomUserClaims(data.uid,claims);
       await auth.updateUser(data.uid,{disabled:false});
       summary.created++;
     }
-    if (users.length<100) break;
-  }
   console.log('Identity counts', JSON.stringify(summary));
 }
 module.exports = { candidate };
