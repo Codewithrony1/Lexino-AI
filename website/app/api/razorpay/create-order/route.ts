@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
 import { PLANS } from '../../../../lib/plans';
 import { createRazorpayOrder, getRazorpayKeyId } from '../../../../lib/razorpay';

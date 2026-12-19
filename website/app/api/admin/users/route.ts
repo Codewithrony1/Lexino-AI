@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminAuth } from '../../../../lib/adminAuth';
 import { prisma } from '../../../../lib/prisma';
-import { clerkClient } from '@clerk/nextjs/server';
+import { identityClient } from '@/lib/firebaseServer';
 import { logAdminAction } from '../../../../lib/adminSecurity';
 
 export async function GET(request: Request) {
@@ -17,28 +17,28 @@ export async function GET(request: Request) {
   const offset = (page - 1) * limit;
 
   try {
-    const client = await clerkClient();
-    let clerkUsers: any[] = [];
-    let totalClerkCount = 0;
+    const client = await identityClient();
+    let firebaseUsers: any[] = [];
+    let totalFirebaseCount = 0;
 
-    // 1. Fetch Real Clerk Users
+    // 1. Fetch Real Firebase Users
     if (search) {
       if (search.startsWith('user_')) {
         try {
           const singleUser = await client.users.getUser(search);
-          if (singleUser) clerkUsers = [singleUser];
+          if (singleUser) firebaseUsers = [singleUser];
         } catch (_) {
-          clerkUsers = [];
+          firebaseUsers = [];
         }
       }
 
-      if (clerkUsers.length === 0) {
+      if (firebaseUsers.length === 0) {
         const listRes = await client.users.getUserList({
           query: search,
           limit,
           offset,
         });
-        clerkUsers = (listRes as any).data || listRes;
+        firebaseUsers = (listRes as any).data || listRes;
       }
     } else {
       const listRes = await client.users.getUserList({
@@ -46,25 +46,25 @@ export async function GET(request: Request) {
         offset,
         orderBy: '-created_at',
       });
-      clerkUsers = (listRes as any).data || listRes;
+      firebaseUsers = (listRes as any).data || listRes;
     }
 
     try {
-      totalClerkCount = await client.users.getCount();
+      totalFirebaseCount = await client.users.getCount();
     } catch (_) {
-      totalClerkCount = clerkUsers.length;
+      totalFirebaseCount = firebaseUsers.length;
     }
 
-    const clerkIds = clerkUsers.map((u) => u.id);
+    const firebaseIds = firebaseUsers.map((u) => u.id);
 
     // 2. Query Neon PostgreSQL User and Audit records
     let dbUserMap = new Map<string, any>();
     let auditMap = new Map<string, any[]>();
 
-    if (process.env.DATABASE_URL && clerkIds.length > 0) {
+    if (process.env.DATABASE_URL && firebaseIds.length > 0) {
       try {
         const dbUsers = await prisma.user.findMany({
-          where: { id: { in: clerkIds } },
+          where: { id: { in: firebaseIds } },
           include: {
             payments: {
               take: 5,
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
 
         if ((prisma as any)?.adminAuditLog) {
           const auditLogs = await (prisma as any).adminAuditLog.findMany({
-            where: { targetUserId: { in: clerkIds } },
+            where: { targetUserId: { in: firebaseIds } },
             orderBy: { createdAt: 'desc' },
             take: 30,
           });
@@ -91,8 +91,8 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Join Clerk + Neon Data
-    const combinedUsers = clerkUsers.map((cu) => {
+    // 3. Join Firebase + Neon Data
+    const combinedUsers = firebaseUsers.map((cu) => {
       const dbUser = dbUserMap.get(cu.id);
       const userAudit = auditMap.get(cu.id) || [];
       const primaryEmail =
@@ -137,7 +137,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       users: combinedUsers,
-      totalClerkUsers: totalClerkCount,
+      totalFirebaseUsers: totalFirebaseCount,
       page,
       limit,
       dbConnected: !!process.env.DATABASE_URL,
@@ -162,7 +162,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing targetUserId or action' }, { status: 400 });
     }
 
-    const client = await clerkClient();
+    const client = await identityClient();
 
     // Ban / Unban actions
     if (action === 'banUser') {
@@ -263,8 +263,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Missing targetUserId' }, { status: 400 });
     }
 
-    // 1. Delete from Clerk
-    const client = await clerkClient();
+    // 1. Delete from Firebase
+    const client = await identityClient();
     await client.users.deleteUser(targetUserId);
 
     // 2. Delete from DB if online

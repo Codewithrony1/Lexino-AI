@@ -784,7 +784,7 @@ export default function HelpPage() {
                       <h4 className="release-section-title">Admin Systems & Auth</h4>
                       <ul className="release-list">
                         <li><strong>Owner Admin Panel:</strong> Built the new <code>/lexino-owner-panel-x7a91</code> to let owners monitor system statistics, synchronize user data, and manage account levels directly.</li>
-                        <li><strong>Standardized Auth Routes:</strong> Renamed Clerk authentication landing routes to <code>/login</code> and <code>/signup</code> for enhanced routing simplicity.</li>
+                        <li><strong>Standardized Auth Routes:</strong> Renamed authentication landing routes to <code>/login</code> and <code>/signup</code> for enhanced routing simplicity.</li>
                       </ul>
                     </div>
 

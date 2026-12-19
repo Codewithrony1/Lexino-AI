@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@/lib/firebaseServer';
 import { prisma } from '@/lib/prisma';
 import { evaluateSubscription } from '@/lib/subscription';
 import { PLANS } from '@/lib/plans';

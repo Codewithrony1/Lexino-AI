@@ -175,8 +175,6 @@ const jsonLdData = [
   },
 ];
 
-// Clerk is mounted per route group — see components/shared/AppClerkProvider.tsx —
-// so the static marketing pages ship no Clerk JS.
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${poppins.variable} ${orbitron.variable}`} suppressHydrationWarning>

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
 import { getSessionMessages } from '../../../../lib/chatCompression';
 import { checkRateLimit, getRateLimitHeaders } from '../../../../lib/rateLimit';

@@ -3,24 +3,8 @@
         return ["/api/chat"];
     }
 
-    async function getFreshAuthHeaders(forceRefresh = false) {
-        const headers = { "Content-Type": "application/json" };
-        try {
-            const clerk = typeof window !== "undefined" ? window.Clerk : null;
-            if (clerk && typeof clerk.load === "function" && !clerk.loaded) {
-                await Promise.race([
-                    clerk.load().catch(() => {}),
-                    new Promise((resolve) => setTimeout(resolve, 1500))
-                ]);
-            }
-            if (clerk && clerk.session && typeof clerk.session.getToken === "function") {
-                const token = await clerk.session.getToken(forceRefresh ? { skipCache: true } : undefined);
-                if (token) {
-                    headers["Authorization"] = `Bearer ${token}`;
-                }
-            }
-        } catch (_) {}
-        return headers;
+    async function getFreshAuthHeaders() {
+        return { "Content-Type": "application/json" };
     }
 
     async function parseErrorResponse(response) {

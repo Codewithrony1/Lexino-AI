@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminAuth } from '../../../../lib/adminAuth';
 import { prisma } from '../../../../lib/prisma';
-import { clerkClient } from '@clerk/nextjs/server';
+import { identityClient } from '@/lib/firebaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,16 +12,16 @@ export async function GET() {
   }
 
   try {
-    let totalClerkUsers = 0;
-    let clerkConnected = false;
+    let totalFirebaseUsers = 0;
+    let firebaseConnected = false;
 
-    // 1. Fetch Real User Count from Clerk
+    // 1. Fetch Real User Count from Firebase
     try {
-      const client = await clerkClient();
-      totalClerkUsers = await client.users.getCount();
-      clerkConnected = true;
-    } catch (clerkErr: any) {
-      console.warn('⚠️ [Admin Stats] Clerk getCount warning:', clerkErr.message);
+      const client = await identityClient();
+      totalFirebaseUsers = await client.users.getCount();
+      firebaseConnected = true;
+    } catch (firebaseErr: any) {
+      console.warn('⚠️ [Admin Stats] Firebase getCount warning:', firebaseErr.message);
     }
 
     let activeSubscriptions = 0;
@@ -76,7 +76,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      totalUsers: totalClerkUsers,
+      totalUsers: totalFirebaseUsers,
       activeSubscriptions,
       expiredSubscriptions,
       studentUsers,
@@ -84,7 +84,7 @@ export async function GET() {
       recentPayments,
       recentAuditLogs,
       dbConnected,
-      clerkConnected,
+      firebaseConnected,
     });
   } catch (error: any) {
     console.error('❌ [Admin Stats] Route failure:', error);
@@ -98,7 +98,7 @@ export async function GET() {
       recentPayments: [],
       recentAuditLogs: [],
       dbConnected: false,
-      clerkConnected: false,
+      firebaseConnected: false,
       error: error.message || 'Failed to fetch statistics',
     });
   }

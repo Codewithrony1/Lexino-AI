@@ -1,5 +1,8 @@
-import { clerkMiddleware, createRouteMatcher, clerkClient } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { sessionName, verifySession, identityClient } from '@/lib/firebaseServer';
+import { NextResponse, type NextRequest } from 'next/server';
+
+const createRouteMatcher = (patterns: string[]) => (req: NextRequest) =>
+  patterns.some(pattern => req.nextUrl.pathname.startsWith(pattern.replace('(.*)', '')));
 
 const isConsoleRoute = createRouteMatcher(['/console(.*)', '/lexino-owner-panel-x7a91(.*)']);
 const isApiRoute = createRouteMatcher(['/api/(.*)', '/api/v1/(.*)']);
@@ -13,17 +16,17 @@ const isProtectedRoute = createRouteMatcher([
 
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.razorpay.com https://*.clerk.accounts.dev https://*.clerk.com https://clerk.lexinoai.in https://*.lexinoai.in https://lexinoai.in https://va.vercel-scripts.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+  "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.razorpay.com https://lexinoai.firebaseapp.com https://*.googleapis.com https://apis.google.com https://*.lexinoai.in https://lexinoai.in https://va.vercel-scripts.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob:",
-  "connect-src 'self' https://api.razorpay.com https://*.razorpay.com https://checkout.razorpay.com https://*.clerk.accounts.dev https://*.clerk.com https://clerk.lexinoai.in https://*.lexinoai.in https://lexinoai.in https://clerk-telemetry.com https://*.accounts.dev https://va.vercel-scripts.com https://vitals.vercel-insights.com",
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://*.clerk.accounts.dev https://*.clerk.com https://accounts.google.com https://*.lexinoai.in https://lexinoai.in",
+  "connect-src 'self' https://api.razorpay.com https://*.razorpay.com https://checkout.razorpay.com https://lexinoai.firebaseapp.com https://*.googleapis.com https://apis.google.com https://*.lexinoai.in https://lexinoai.in https://va.vercel-scripts.com https://vitals.vercel-insights.com",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://lexinoai.firebaseapp.com https://*.googleapis.com https://apis.google.com https://accounts.google.com https://*.lexinoai.in https://lexinoai.in",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://api.razorpay.com https://checkout.razorpay.com https://*.clerk.accounts.dev https://*.clerk.com https://*.lexinoai.in https://lexinoai.in",
+  "form-action 'self' https://api.razorpay.com https://checkout.razorpay.com https://lexinoai.firebaseapp.com https://*.googleapis.com https://apis.google.com https://*.lexinoai.in https://lexinoai.in",
 ];
 
 const cspHeader = cspDirectives.join('; ');
@@ -42,7 +45,7 @@ function applySecurityHeaders(res: NextResponse, reqId: string) {
   return res;
 }
 
-export default clerkMiddleware(async (auth, req) => {
+export default async function proxy(req: NextRequest) {
   const reqId = req.headers.get('x-request-id') || crypto.randomUUID();
   const url = req.nextUrl;
   const rawHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || url.hostname;
@@ -106,7 +109,7 @@ export default clerkMiddleware(async (auth, req) => {
   // =========================================================================
   // 3. AUTHENTICATION SERVICE: accounts.lexinoai.in (Central Auth)
   // =========================================================================
-  const authObj = await auth();
+  const authObj = await verifySession(req.cookies.get(sessionName)?.value);
 
   if (host === 'accounts.lexinoai.in') {
     // Root '/' on accounts domain:
@@ -145,13 +148,14 @@ export default clerkMiddleware(async (auth, req) => {
       let targetUrl: URL;
       try {
         targetUrl = new URL(safeDest, 'https://chat.lexinoai.in');
+        if (!['https://chat.lexinoai.in','https://www.lexinoai.in','https://lexinoai.in','https://accounts.lexinoai.in','https://docs.lexinoai.in'].includes(targetUrl.origin)) targetUrl = new URL('https://chat.lexinoai.in');
       } catch {
         targetUrl = new URL('https://chat.lexinoai.in');
       }
       return applySecurityHeaders(NextResponse.redirect(targetUrl, 307), reqId);
     }
 
-    // Auth endpoints (/login, /signup, /sso-callback, /account, /__clerk, /api/auth) serve directly
+    // Auth endpoints (/login, /signup, /sso-callback, /account, /api/auth) serve directly
     const response = NextResponse.next();
     return applySecurityHeaders(response, reqId);
   }
@@ -205,7 +209,7 @@ export default clerkMiddleware(async (auth, req) => {
       }
 
       try {
-        const client = await clerkClient();
+        const client = await identityClient();
         const user = await client.users.getUser(authObj.userId);
         const role = user.publicMetadata?.role;
         if (role !== 'OWNER' && role !== 'ADMIN') {
@@ -285,6 +289,7 @@ export default clerkMiddleware(async (auth, req) => {
       let targetUrl: URL;
       try {
         targetUrl = new URL(safeDest, 'https://chat.lexinoai.in');
+        if (!['https://chat.lexinoai.in','https://www.lexinoai.in','https://lexinoai.in','https://accounts.lexinoai.in','https://docs.lexinoai.in'].includes(targetUrl.origin)) targetUrl = new URL('https://chat.lexinoai.in');
       } catch {
         targetUrl = new URL('https://chat.lexinoai.in');
       }
@@ -306,7 +311,7 @@ export default clerkMiddleware(async (auth, req) => {
         return applySecurityHeaders(notFoundRes, reqId);
       }
       try {
-        const client = await clerkClient();
+        const client = await identityClient();
         const user = await client.users.getUser(authObj.userId);
         const role = user.publicMetadata?.role;
         if (role !== 'OWNER' && role !== 'ADMIN') {
@@ -319,8 +324,7 @@ export default clerkMiddleware(async (auth, req) => {
       }
     } else if (isProtectedRoute(req)) {
       if (!authObj.userId) {
-        await auth.protect();
-        return;
+        return NextResponse.redirect(new URL('/login', req.url));
       }
     }
 
@@ -330,7 +334,8 @@ export default clerkMiddleware(async (auth, req) => {
       const safeDest = rawRedirect && !rawRedirect.includes('/login') && !rawRedirect.includes('/signup')
         ? rawRedirect
         : '/chat';
-      return NextResponse.redirect(new URL(safeDest, req.url), 307);
+      const target = new URL(safeDest, req.url);
+      return NextResponse.redirect(target.origin === url.origin ? target : new URL('/chat',req.url), 307);
     }
 
     const response = NextResponse.next();
@@ -344,17 +349,12 @@ export default clerkMiddleware(async (auth, req) => {
   // Default fallback
   const response = NextResponse.next();
   return applySecurityHeaders(response, reqId);
-}, () => {
-  return {
-    signInUrl: '/login',
-    signUpUrl: '/signup',
-  };
-});
+}
 
 export const config = {
   matcher: [
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     '/(api|trpc)(.*)',
-    '/__clerk/(.*)',
+
   ],
 };

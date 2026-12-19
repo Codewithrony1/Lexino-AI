@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { UserButton, useUser } from '@clerk/nextjs';
+import { UserButton, useUser } from '@/components/auth/AccountControls';
 
 export default function OwnerPanel() {
   const { user, isLoaded } = useUser();
@@ -187,7 +187,7 @@ export default function OwnerPanel() {
   };
 
   const handleUserDelete = async (targetUserId: string) => {
-    if (!confirm('Are you absolutely sure you want to delete this user from Clerk and Database? This cannot be undone.')) {
+    if (!confirm('Are you absolutely sure you want to delete this user from Firebase and Database? This cannot be undone.')) {
       return;
     }
     try {
@@ -552,7 +552,7 @@ export default function OwnerPanel() {
                 <div className="stat-card glass-panel">
                   <span className="label">Total Accounts</span>
                   <div className="value cyan-glow">{stats.total}</div>
-                  <span className="footer-label">Clerk synced directory</span>
+                  <span className="footer-label">Firebase synced directory</span>
                 </div>
                 <div className="stat-card glass-panel">
                   <span className="label">Premium Seats</span>
@@ -579,7 +579,7 @@ export default function OwnerPanel() {
                   <h3>System Health</h3>
                   <div className="system-health-list">
                     <div className="health-row">
-                      <span className="sys-name">Clerk Authentication</span>
+                      <span className="sys-name">Firebase Authentication</span>
                       <span className="sys-status online">
                         <span className="status-indicator-dot pulse"></span> Online
                       </span>
@@ -640,7 +640,7 @@ export default function OwnerPanel() {
                       <span className="sys-status online">🟢 Verified</span>
                     </div>
                     <div className="health-row">
-                      <span className="sys-name">Clerk OWNER Role Scope</span>
+                      <span className="sys-name">Firebase OWNER Role Scope</span>
                       <span className="sys-status online">🟢 Verified</span>
                     </div>
                     <div className="health-row">

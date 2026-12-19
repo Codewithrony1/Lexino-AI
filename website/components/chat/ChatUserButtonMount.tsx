@@ -1,12 +1,12 @@
 'use client';
 
-import { UserButton, useClerk, useUser } from '@clerk/nextjs';
+import { UserButton, signOut, useUser } from '@/components/auth/AccountControls';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export function ChatUserButtonMount() {
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const { signOut } = useClerk();
+
   const { isLoaded } = useUser();
 
   useEffect(() => {
@@ -38,14 +38,14 @@ export function ChatUserButtonMount() {
 
   useEffect(() => {
     // Expose signOut helper globally so script.js can invoke it directly
-    (window as any).clerkSignOut = async () => {
+    (window as any).lexinoSignOut = async () => {
       await signOut();
       const isProd = window.location.hostname.endsWith('lexinoai.in');
       window.location.href = isProd ? 'https://www.lexinoai.in' : '/';
     };
     
     return () => {
-      delete (window as any).clerkSignOut;
+      delete (window as any).lexinoSignOut;
     };
   }, [signOut]);
 
@@ -61,12 +61,7 @@ export function ChatUserButtonMount() {
       ) : (
         <UserButton
           afterSignOutUrl={logoutUrl}
-          appearance={{
-            elements: {
-              userButtonAvatarBox: 'clerk-header-avatar',
-              userButtonPopoverCard: 'clerk-header-popover',
-            },
-          }}
+
         />
       )}
     </div>,

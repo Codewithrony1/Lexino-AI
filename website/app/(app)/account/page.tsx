@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import { UserProfile } from '@clerk/nextjs';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { UserProfile } from '@/components/auth/AccountControls';
+import { auth, currentUser } from '@/lib/firebaseServer';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { lexinoClerkAppearance } from '@/lib/clerkAppearance';
 import { prisma } from '@/lib/prisma';
 import { evaluateSubscription } from '@/lib/subscription';
 import { PLANS } from '@/lib/plans';
@@ -255,7 +254,7 @@ export default async function AccountPage() {
           </div>
         </section>
 
-        {/* Clerk Security & Profile Management */}
+        {/* Firebase Security & Profile Management */}
         <section style={{
           background: 'rgba(9, 16, 24, 0.65)',
           border: '1px solid rgba(52, 211, 153, 0.15)',
@@ -263,7 +262,7 @@ export default async function AccountPage() {
           padding: '24px',
           backdropFilter: 'blur(10px)'
         }}>
-          <UserProfile appearance={lexinoClerkAppearance} routing="hash" />
+          <UserProfile />
         </section>
       </div>
     </main>

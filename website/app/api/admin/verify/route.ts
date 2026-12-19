@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth, clerkClient } from '@clerk/nextjs/server';
+import { auth, identityClient } from '@/lib/firebaseServer';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
 import { isLockedOut, recordFailedAttempt, recordSuccessfulLogin } from '../../../../lib/adminSecurity';
@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    // 1. Verify Clerk OWNER role
-    const client = await clerkClient();
+    // 1. Verify Firebase OWNER role
+    const client = await identityClient();
     const user = await client.users.getUser(userId);
     const role = user.publicMetadata?.role;
 

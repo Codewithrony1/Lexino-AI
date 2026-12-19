@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
 import { PLANS } from '../../../../lib/plans';
 import { verifyPaymentSignature } from '../../../../lib/razorpay';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       const authResult = await auth();
       authUserId = authResult?.userId || null;
     } catch (e) {
-      console.warn('⚠️ [Razorpay Verify] Could not retrieve session from Clerk auth():', e);
+      console.warn('⚠️ [Razorpay Verify] Could not retrieve session from Firebase auth():', e);
     }
 
     const body = (await request.json().catch(() => ({}))) as Record<string, any>;
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
 
     let authUserEmail: string | null = null;
     try {
-      const { currentUser } = await import('@clerk/nextjs/server');
+      const { currentUser } = await import('@/lib/firebaseServer');
       const curUser = await currentUser();
       authUserEmail = curUser?.emailAddresses[0]?.emailAddress || null;
     } catch (_) {}

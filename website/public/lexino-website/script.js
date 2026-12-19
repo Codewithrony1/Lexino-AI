@@ -210,7 +210,7 @@ if (document.readyState === 'loading') {
 
 // Dynamically fetch and display authenticated user's current subscription on Pricing cards (Phase 9.5)
 async function initPricingStatus() {
-    if (!hasClerkSession()) return;
+    if (!hasLexinoSession()) return;
     try {
         const res = await fetch('/api/subscription/status', { cache: 'no-store' });
         if (!res.ok) return;
@@ -256,18 +256,18 @@ async function initPricingStatus() {
 
 // Page Navigation
 // The landing page is statically generated, so the signed-in CTA is resolved on the
-// client from Clerk's JS-readable session hint cookie instead of rendering the page
+// client from Lexino's JS-readable session hint cookie instead of rendering the page
 // per request. `/login?redirect_url=/chat` already forwards signed-in users to the
 // chat workspace, so the click target stays correct even if the hint is unavailable.
-function hasClerkSession() {
-    const match = document.cookie.match(/(?:^|;\s*)__client_uat(?:_[^=;]+)?=([^;]*)/);
+function hasLexinoSession() {
+    const match = document.cookie.match(/(?:^|;\s*)lexino_active(?:_[^=;]+)?=([^;]*)/);
     if (!match) return false;
     const issuedAt = Number(decodeURIComponent(match[1]));
     return Number.isFinite(issuedAt) && issuedAt > 0;
 }
 
 function initAuthCta() {
-    if (!hasClerkSession()) return;
+    if (!hasLexinoSession()) return;
     document.querySelectorAll('.cta-button').forEach(button => {
         if (button.textContent.trim() === 'Experience Lexino AI Now 🚀') {
             button.textContent = 'Go to Chat Dashboard 🚀';
@@ -286,7 +286,7 @@ function navigateToTry() {
     const authUrl = isProduction 
         ? 'https://www.lexinoai.in/login?redirect_url=' + encodeURIComponent(chatUrl)
         : '/login?redirect_url=/chat';
-    window.location.href = hasClerkSession() ? chatUrl : authUrl;
+    window.location.href = hasLexinoSession() ? chatUrl : authUrl;
 }
 
 function navigateToHome() {

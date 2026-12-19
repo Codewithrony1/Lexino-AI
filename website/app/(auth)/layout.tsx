@@ -1,11 +1,8 @@
-import { AppClerkProvider } from '@/components/shared/AppClerkProvider';
 import './futuristic-auth.css';
 
-// /login and /signup render Clerk's <SignIn> / <SignUp>, so this group mounts the
-// Clerk client. The marketing group deliberately does not.
 export default function AuthGroupLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AppClerkProvider>
+    <>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       <link
@@ -17,6 +14,6 @@ export default function AuthGroupLayout({ children }: { children: React.ReactNod
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
       />
       {children}
-    </AppClerkProvider>
+    </>
   );
 }

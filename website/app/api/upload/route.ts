@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@/lib/firebaseServer';
 import { checkRateLimit, getRateLimitHeaders } from '../../../lib/rateLimit';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB limit to prevent serverless OOM

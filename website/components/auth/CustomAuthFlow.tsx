@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useSignIn, useSignUp, useUser, useClerk } from '@clerk/nextjs';
+import { login, emailCode } from '@/lib/firebaseBrowser';
 import { useSearchParams } from 'next/navigation';
 
 export type AuthMode = 'signin' | 'signup' | 'forgot-password' | 'reset-verify' | 'verify-email';
@@ -17,6 +17,7 @@ function getSafeRedirectUrl(target: string | null | undefined): string {
   if (!target) return defaultUrl;
 
   if (target.startsWith('/')) {
+    if (/^\/[/\\]/.test(target) || /[\t\n\r]/.test(target)) return defaultUrl;
     if (target.startsWith('/login') || target.startsWith('/signup')) {
       return defaultUrl;
     }
@@ -32,7 +33,7 @@ function getSafeRedirectUrl(target: string | null | undefined): string {
       host === 'localhost' ||
       host === '127.0.0.1';
 
-    if (!isAllowedHost) return defaultUrl;
+    if (!isAllowedHost || (parsed.protocol !== 'https:' && isProd) || !['http:', 'https:'].includes(parsed.protocol)) return defaultUrl;
 
     if (parsed.pathname === '/login' || parsed.pathname === '/signup') {
       return defaultUrl;
@@ -48,12 +49,6 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get('redirect_url') || searchParams.get('redirectUrl');
   const redirectUrl = getSafeRedirectUrl(rawRedirect);
-
-  // Clerk hooks
-  const clerk = useClerk();
-  const { isLoaded: isSignInLoaded, signIn, setActive: setSignInActive } = useSignIn();
-  const { isLoaded: isSignUpLoaded, signUp, setActive: setSignUpActive } = useSignUp();
-  const { user, isLoaded: isUserLoaded } = useUser();
 
   // Mode and Flip state
   const [isFlipped, setIsFlipped] = useState(initialMode === 'signup');
@@ -142,13 +137,6 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
     }
     setError(null);
   }, [initialMode]);
-
-  // If already authenticated, forward immediately to destination
-  useEffect(() => {
-    if (isUserLoaded && user) {
-      completeAuthAndRedirect(redirectUrl);
-    }
-  }, [isUserLoaded, user, redirectUrl]);
 
   // Flip card handler
   const handleFlipCard = (toSignUp: boolean) => {
@@ -396,24 +384,11 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
     triggerToast('Connecting securely with Google Cloud SSO...');
 
     try {
-      if (targetMode === 'signup' && signUp) {
-        await signUp.authenticateWithRedirect({
-          strategy: 'oauth_google',
-          redirectUrl: '/sso-callback',
-          redirectUrlComplete: redirectUrl,
-        });
-      } else if (signIn) {
-        await signIn.authenticateWithRedirect({
-          strategy: 'oauth_google',
-          redirectUrl: '/sso-callback',
-          redirectUrlComplete: redirectUrl,
-        });
-      }
+      await login();
+      completeAuthAndRedirect(redirectUrl);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         err?.message ||
         'Google authentication could not be initiated. Please try again.';
       setError(msg);
@@ -424,7 +399,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   // Sign In submit
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSignInLoaded || !signIn) return;
+
     setError(null);
 
     if (!signInIdentifier.trim() || !signInPassword) {
@@ -437,28 +412,11 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
     triggerToast(`Authenticating ${signInIdentifier.trim()}...`);
 
     try {
-      const res = await signIn.create({
-        identifier: signInIdentifier.trim(),
-        password: signInPassword,
-      });
-
-      if (res.status === 'complete') {
-        triggerToast('Welcome back! Initializing your secure session...');
-        await setSignInActive({ session: res.createdSessionId });
-        await completeAuthAndRedirect(redirectUrl);
-      } else if (res.status === 'needs_first_factor') {
-        setModalMode('verify-email');
-        setError('Verification required. Check your email for a verification code.');
-        setLoading(false);
-      } else {
-        setError(`Additional authentication step required (${res.status}).`);
-        setLoading(false);
-      }
+      await login(signInIdentifier.trim(), signInPassword);
+      completeAuthAndRedirect(redirectUrl);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         err?.message ||
         'Invalid email or password. Please try again.';
       setError(msg);
@@ -469,7 +427,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   // Sign Up submit
   const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSignUpLoaded || !signUp) return;
+
     setError(null);
 
     if (!signUpFullName.trim() || !signUpEmail.trim() || !signUpPassword) {
@@ -496,33 +454,14 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
     playChime(920, 'sine', 0.3);
     triggerToast(`Creating workspace for ${signUpFullName.trim()}...`);
 
-    const nameParts = signUpFullName.trim().split(' ');
-    const firstName = nameParts[0] || '';
-    const lastName = nameParts.slice(1).join(' ') || undefined;
-
     try {
-      const res = await signUp.create({
-        emailAddress: signUpEmail.trim(),
-        password: signUpPassword,
-        firstName,
-        lastName,
-      });
-
-      if (res.status === 'complete') {
-        triggerToast('Account created! Entering workspace...');
-        await setSignUpActive({ session: res.createdSessionId });
-        await completeAuthAndRedirect(redirectUrl);
-      } else {
-        await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-        setModalMode('verify-email');
-        triggerToast('Verification code dispatched to your email');
-        setLoading(false);
-      }
+      await emailCode('signup', signUpEmail.trim());
+      setModalMode('verify-email');
+      triggerToast('Verification code dispatched to your email');
+      setLoading(false);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         err?.message ||
         'Could not create account. Please ensure your email is valid and not already registered.';
       setError(msg);
@@ -533,7 +472,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   // Verify Email code submit
   const handleVerifyEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSignUpLoaded || !signUp) return;
+
     setError(null);
 
     if (!verificationCode.trim()) {
@@ -543,23 +482,11 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
 
     setLoading(true);
     try {
-      const completeSignUp = await signUp.attemptEmailAddressVerification({
-        code: verificationCode.trim(),
-      });
-
-      if (completeSignUp.status === 'complete') {
-        triggerToast('Verification complete! Launching workspace...');
-        await setSignUpActive({ session: completeSignUp.createdSessionId });
-        await completeAuthAndRedirect(redirectUrl);
-      } else {
-        setError(`Verification status: ${completeSignUp.status}. Please try again.`);
-        setLoading(false);
-      }
+      await emailCode('signup', signUpEmail.trim(), verificationCode.trim(), signUpPassword, signUpFullName.trim());
+      completeAuthAndRedirect(redirectUrl);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         'Invalid or expired verification code. Please check your email.';
       setError(msg);
     }
@@ -568,7 +495,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   // Forgot Password: Request code
   const handleForgotPasswordRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSignInLoaded || !signIn) return;
+
     setError(null);
 
     if (!forgotEmail.trim()) {
@@ -578,18 +505,13 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
 
     setLoading(true);
     try {
-      await signIn.create({
-        strategy: 'reset_password_email_code',
-        identifier: forgotEmail.trim(),
-      });
+      await emailCode('reset', forgotEmail.trim());
       setModalMode('reset-verify');
       triggerToast(`Reset code sent to ${forgotEmail.trim()}`);
       setLoading(false);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         'Unable to send reset code. Please ensure this email belongs to an existing account.';
       setError(msg);
     }
@@ -598,7 +520,7 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   // Forgot Password: Reset code and new password
   const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSignInLoaded || !signIn) return;
+
     setError(null);
 
     if (!resetCode.trim() || !newPassword) {
@@ -613,28 +535,11 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
 
     setLoading(true);
     try {
-      const res = await signIn.attemptFirstFactor({
-        strategy: 'reset_password_email_code',
-        code: resetCode.trim(),
-        password: newPassword,
-      });
-
-      if (res.status === 'complete') {
-        triggerToast('Password updated! Redirecting to workspace...');
-        await setSignInActive({ session: res.createdSessionId });
-        await completeAuthAndRedirect(redirectUrl);
-      } else {
-        triggerToast('Password updated! Please sign in with your new password.');
-        setModalMode('none');
-        setIsFlipped(false);
-        setSignInPassword('');
-        setLoading(false);
-      }
+      await emailCode('reset', forgotEmail.trim(), resetCode.trim(), newPassword);
+      completeAuthAndRedirect(redirectUrl);
     } catch (err: any) {
       setLoading(false);
       const msg =
-        err?.errors?.[0]?.longMessage ||
-        err?.errors?.[0]?.message ||
         'Failed to reset password. Please verify the code and try again.';
       setError(msg);
     }

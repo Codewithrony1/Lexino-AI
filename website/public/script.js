@@ -1785,16 +1785,10 @@
             if (modal) modal.classList.remove("active");
         }
 
-        window.confirmLogout = function() {
-            if (window.clerkSignOut) {
-                window.clerkSignOut();
-            } else if (window.Clerk) {
-                window.Clerk.signOut(() => {
-                    window.location.href = "/login";
-                });
-            } else {
-                window.location.href = "/login";
-            }
+        window.confirmLogout = async function() {
+            if (window.lexinoSignOut) return window.lexinoSignOut();
+            const res = await fetch('/api/auth/session', {method:'DELETE',headers:{'x-lexino-auth':'1'}});
+            if (res.ok) window.location.href = '/login';
         }
 
         window.closePremiumLockModal = function() {

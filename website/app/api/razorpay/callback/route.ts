@@ -62,7 +62,7 @@ async function handleRazorpayCallback(
           },
           create: {
             id: targetUserId,
-            email: `${targetUserId}@placeholder.clerk.accounts`,
+            email: `${targetUserId}@placeholder.invalid`,
             name: 'User',
             tier: targetTier,
             subscriptionStatus: 'active',

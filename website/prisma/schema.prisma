@@ -13,7 +13,7 @@ enum StorageState {
 }
 
 model User {
-  id                String        @id // Maps to Clerk User ID (e.g. user_...)
+  id                String        @id // Firebase UID (preserved for imported users)
   email             String        @unique
   name              String?
   avatarUrl         String?
@@ -213,3 +213,12 @@ model AttemptHistory {
   @@index([sessionId])
 }
 
+
+model AuthCode {
+  subject String @id
+  digest String
+  attempts Int @default(0)
+  issued DateTime @default(now()) @db.Timestamptz(6)
+  @@index([issued], map: "auth_code_issued")
+  @@map("auth_code")
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
 
 export async function POST() {
@@ -11,24 +11,24 @@ export async function POST() {
 
     const user = await currentUser();
     if (!user) {
-      return NextResponse.json({ error: 'User not found in Clerk' }, { status: 404 });
+      return NextResponse.json({ error: 'User not found in Firebase' }, { status: 404 });
     }
 
     const email = user.emailAddresses[0]?.emailAddress || '';
     const name = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username || 'User';
     const avatarUrl = user.imageUrl;
 
-    const clerkTier = (user.publicMetadata?.tier as string) || 'FREE';
-    const clerkStatus = (user.publicMetadata?.subscriptionStatus as string) || (clerkTier !== 'FREE' ? 'active' : 'inactive');
-    const clerkExpiresAt = (user.publicMetadata?.subscriptionExpiresAt as string) || null;
+    const firebaseTier = (user.publicMetadata?.tier as string) || 'FREE';
+    const firebaseStatus = (user.publicMetadata?.subscriptionStatus as string) || (firebaseTier !== 'FREE' ? 'active' : 'inactive');
+    const firebaseExpiresAt = (user.publicMetadata?.subscriptionExpiresAt as string) || null;
 
     let dbUser: any = null;
     let effectiveSub: any = {
-      tier: clerkTier,
-      isActive: clerkTier !== 'FREE',
+      tier: firebaseTier,
+      isActive: firebaseTier !== 'FREE',
       isExpired: false,
-      status: clerkStatus,
-      expiresAt: clerkExpiresAt ? new Date(clerkExpiresAt) : null,
+      status: firebaseStatus,
+      expiresAt: firebaseExpiresAt ? new Date(firebaseExpiresAt) : null,
     };
 
     if (process.env.DATABASE_URL) {
@@ -39,9 +39,9 @@ export async function POST() {
           email,
           name,
           avatarUrl,
-          tier: clerkTier,
-          subscriptionStatus: clerkStatus,
-          subscriptionExpiresAt: clerkExpiresAt,
+          tier: firebaseTier,
+          subscriptionStatus: firebaseStatus,
+          subscriptionExpiresAt: firebaseExpiresAt,
         });
       } catch (syncErr) {
         console.error('Error in syncCanonicalUser within auth/sync:', syncErr);
@@ -71,9 +71,9 @@ export async function POST() {
         email,
         name,
         avatarUrl,
-        tier: clerkTier,
-        subscriptionStatus: clerkStatus,
-        subscriptionExpiresAt: clerkExpiresAt ? new Date(clerkExpiresAt) : null,
+        tier: firebaseTier,
+        subscriptionStatus: firebaseStatus,
+        subscriptionExpiresAt: firebaseExpiresAt ? new Date(firebaseExpiresAt) : null,
         cooldownUntil: null,
         messageCountToday: 0,
         lastMessageAt: null,

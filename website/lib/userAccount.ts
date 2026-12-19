@@ -28,7 +28,7 @@ export async function syncCanonicalUser(profile: CanonicalUserProfile) {
 
     let dbUser: any = null;
 
-    // 1. Check if user exists by Clerk User ID
+    // 1. Check if user exists by Firebase User ID
     dbUser = await prisma.user.findUnique({
       where: { id: userId },
     });
@@ -101,11 +101,11 @@ export async function syncCanonicalUser(profile: CanonicalUserProfile) {
       }
     }
 
-    // 3.1. If Clerk has active tier metadata and DB is still FREE, sync Clerk metadata to DB!
+    // 3.1. If Firebase has active tier metadata and DB is still FREE, sync Firebase metadata to DB!
     if (dbUser && dbUser.tier === 'FREE' && tier && tier !== 'FREE') {
       const metaExpires = subscriptionExpiresAt ? new Date(subscriptionExpiresAt) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       if (metaExpires > new Date()) {
-        console.log(`✨ [Canonical User] Syncing Clerk metadata plan (${tier}) to database for user ${userId}`);
+        console.log(`✨ [Canonical User] Syncing Firebase metadata plan (${tier}) to database for user ${userId}`);
         try {
           dbUser = await prisma.user.update({
             where: { id: userId },

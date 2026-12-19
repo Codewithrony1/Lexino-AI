@@ -101,7 +101,7 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
             'Lexino AI runs across a distributed edge architecture organized into dedicated product surfaces under the Lexino AI brand:',
             '• Main Portal (www.lexinoai.in): Marketing, feature overviews, student pricing, plan subscriptions, and custom 3D authentication portal (/login).',
             '• AI Workspace (chat.lexinoai.in): Dedicated chat client, project workspaces, document RAG vault, and API endpoints.',
-            '• Central Auth: Unified identity powered by Clerk with Google SSO and shared session cookies scoped to .lexinoai.in.',
+            '• Central Auth: Unified identity powered by Firebase with Google SSO and shared session cookies scoped to .lexinoai.in.',
             '• Public Docs (docs.lexinoai.in): Public documentation accessible to anyone without requiring an account.',
           ],
           callout: {
@@ -285,19 +285,19 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
     slug: 'authentication',
     category: 'Account & Identity',
     title: 'Centralized Authentication Architecture',
-    description: 'Understand how Lexino AI manages identity across subdomains using Clerk and native .lexinoai.in session cookies.',
+    description: 'Understand how Lexino AI manages identity across subdomains using Firebase and native .lexinoai.in session cookies.',
     readTime: '4 min read',
     prev: { title: 'Features & Wallpapers', href: '/docs/features' },
     next: { title: 'Subscription Plans', href: '/docs/subscriptions' },
     content: {
-      lead: 'Lexino AI powers identity via Clerk with a custom 3D cyberpunk interface, providing enterprise-grade security and seamless cross-subdomain single sign-on.',
+      lead: 'Lexino AI powers identity via Firebase with a custom 3D cyberpunk interface, providing enterprise-grade security and seamless cross-subdomain single sign-on.',
       sections: [
         {
           heading: 'Unified Authentication & Session Scope',
           body: [
             'Rather than duplicating authentication logic across multiple domains, Lexino AI provides a single unified login portal at /login.',
             '• When an unauthenticated visitor requests a protected workspace surface (e.g. chat.lexinoai.in), the edge middleware seamlessly redirects them to www.lexinoai.in/login with a redirect_url parameter.',
-            '• Upon successful login via Google SSO or email, Clerk writes the session token (__session) scoped to .lexinoai.in.',
+            '• Upon successful login via Google SSO or email, Lexino sets the HttpOnly Firebase session cookie (lexino_session) scoped to .lexinoai.in.',
             '• The user is then returned to the exact page they requested with their session already active.',
           ],
         },
@@ -458,7 +458,7 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
           heading: 'Security Headers & Hardening',
           body: [
             '• Strict-Transport-Security (HSTS): max-age=63072000; includeSubDomains; preload enforces end-to-end HTTPS across all subdomains.',
-            '• Content-Security-Policy (CSP): Zero unsafe-eval in production. Explicit trusted allowlists for Clerk and Razorpay.',
+            '• Content-Security-Policy (CSP): Zero unsafe-eval in production. Explicit trusted allowlists for Firebase and Razorpay.',
             '• Process Isolation: Cross-Origin-Opener-Policy (same-origin-allow-popups) and Cross-Origin-Resource-Policy (same-site) protect against Spectre and cross-origin data leaks.',
             '• X-Frame-Options: SAMEORIGIN defends against clickjacking and UI redress attacks.',
           ],
@@ -466,7 +466,7 @@ export const DOC_ARTICLES: Record<string, DocArticle> = {
         {
           heading: 'Role-Gated Admin Console',
           body: [
-            'The internal operations console (/console/*) is gated behind strict server-side Clerk role verification. Unauthenticated or non-owner requests receive a strict HTTP 404 (Not Found) with noindex headers, completely concealing internal consoles from search crawlers and unauthorized visitors.',
+            'The internal operations console (/console/*) is gated behind strict server-side Firebase role verification. Unauthenticated or non-owner requests receive a strict HTTP 404 (Not Found) with noindex headers, completely concealing internal consoles from search crawlers and unauthorized visitors.',
           ],
         },
       ],

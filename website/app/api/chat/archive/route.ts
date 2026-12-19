@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
 import { archiveChatSession, restoreChatSession, autoArchiveInactiveSessions } from '../../../../lib/chatCompression';
 

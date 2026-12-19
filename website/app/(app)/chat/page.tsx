@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@/lib/firebaseServer';
 import { redirect } from 'next/navigation';
 import { ChatUserButtonMount } from '@/components/chat/ChatUserButtonMount';
 import { ClientScriptLoader } from '@/components/shared/ClientScriptLoader';

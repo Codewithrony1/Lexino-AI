@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@/lib/firebaseServer';
 import { prisma } from '../../../lib/prisma';
 import { restoreChatSession } from '../../../lib/chatCompression';
 import { checkRateLimit, getRateLimitHeaders } from '../../../lib/rateLimit';
@@ -16,7 +16,7 @@ import {
 } from '../../../lib/pedagogy/socraticEngine';
 import { buildEpistemicContextMessages } from '../../../lib/pedagogy/contextManager';
 
-export const AGENT_SYSTEM_PROMPTS = AGENT_PEDAGOGICAL_PROMPTS;
+
 
 // Style adaptation prompts for simulated personas
 const CHATGPT_STYLE_PROMPT = `Respond with the characteristic clear, direct, and structured tone of ChatGPT (GPT-4o), employing tables, lists, and formatted explanations, but always maintain your identity as Lexino AI.`;
@@ -123,13 +123,13 @@ export async function POST(request: Request) {
 
     let curUser: any = null;
     try {
-      const { currentUser } = await import('@clerk/nextjs/server');
+      const { currentUser } = await import('@/lib/firebaseServer');
       curUser = await currentUser();
     } catch (_) {}
 
-    const clerkTier = (curUser?.publicMetadata?.tier as string) || 'FREE';
-    const clerkStatus = (curUser?.publicMetadata?.subscriptionStatus as string) || (clerkTier !== 'FREE' ? 'active' : 'inactive');
-    const clerkExpiresAt = (curUser?.publicMetadata?.subscriptionExpiresAt as string) || null;
+    const firebaseTier = (curUser?.publicMetadata?.tier as string) || 'FREE';
+    const firebaseStatus = (curUser?.publicMetadata?.subscriptionStatus as string) || (firebaseTier !== 'FREE' ? 'active' : 'inactive');
+    const firebaseExpiresAt = (curUser?.publicMetadata?.subscriptionExpiresAt as string) || null;
 
     let dbUser: any = null;
 
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
           where: { id: userId },
         });
 
-        if (!dbUser || (dbUser.tier === 'FREE' && clerkTier !== 'FREE')) {
+        if (!dbUser || (dbUser.tier === 'FREE' && firebaseTier !== 'FREE')) {
           if (curUser) {
             const { syncCanonicalUser } = await import('@/lib/userAccount');
             dbUser = await syncCanonicalUser({
@@ -147,9 +147,9 @@ export async function POST(request: Request) {
               email: curUser.emailAddresses[0]?.emailAddress || '',
               name: `${curUser.firstName || ''} ${curUser.lastName || ''}`.trim() || curUser.username,
               avatarUrl: curUser.imageUrl,
-              tier: clerkTier,
-              subscriptionStatus: clerkStatus,
-              subscriptionExpiresAt: clerkExpiresAt,
+              tier: firebaseTier,
+              subscriptionStatus: firebaseStatus,
+              subscriptionExpiresAt: firebaseExpiresAt,
             });
           }
         }
@@ -160,9 +160,9 @@ export async function POST(request: Request) {
 
     const effectiveUser = dbUser || {
       id: userId,
-      tier: clerkTier,
-      subscriptionStatus: clerkStatus,
-      subscriptionExpiresAt: clerkExpiresAt ? new Date(clerkExpiresAt) : null,
+      tier: firebaseTier,
+      subscriptionStatus: firebaseStatus,
+      subscriptionExpiresAt: firebaseExpiresAt ? new Date(firebaseExpiresAt) : null,
     };
 
     const { getUserEntitlements, isModelAllowedForUser } = await import('@/lib/entitlements');
@@ -290,7 +290,7 @@ export async function POST(request: Request) {
               messageCountToday: { increment: 1 },
               lastMessageAt: new Date(),
             },
-            create: { id: userId, email: `${userId}@placeholder.clerk.accounts`, name: 'User', messageCountToday: 1, lastMessageAt: new Date() },
+            create: { id: userId, email: `${userId}@placeholder.invalid`, name: 'User', messageCountToday: 1, lastMessageAt: new Date() },
           });
 
           await prisma.chatSession.upsert({

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminAuth } from '../../../../lib/adminAuth';
-import { getFeedbacksFromStore } from '../../feedback/route';
+import { getFeedbacksFromStore } from '@/lib/feedbackStore';
 
 export async function GET(request: Request) {
   const authCheck = await verifyAdminAuth();

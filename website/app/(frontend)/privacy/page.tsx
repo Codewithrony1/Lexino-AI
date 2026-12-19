@@ -127,7 +127,7 @@ export default function PrivacyPage() {
               <div style={{ padding: '14px 18px', background: 'rgba(255, 255, 255, 0.025)', borderRadius: '12px', borderLeft: '3px solid #34d399' }}>
                 <strong style={{ color: '#ffffff' }}>a. Account & Identity Information:</strong>
                 <br />
-                When you register, authentication is securely managed via <em>Clerk</em>. We store your full name, email address, profile avatar URL, and user identifier. We never collect or store your raw account passwords on our servers.
+                When you register, authentication is securely managed via <em>Firebase Authentication</em>. We store your full name, email address, profile avatar URL, and user identifier. We process passwords during registration and recovery without storing them in our application database.
               </div>
               <div style={{ padding: '14px 18px', background: 'rgba(255, 255, 255, 0.025)', borderRadius: '12px', borderLeft: '3px solid #34d399' }}>
                 <strong style={{ color: '#ffffff' }}>b. Student Verification Data (Consent-Based):</strong>
@@ -167,7 +167,7 @@ export default function PrivacyPage() {
             </p>
             <ul style={{ margin: 0, paddingLeft: '22px', color: '#cbd5e1', fontSize: '14.5px', lineHeight: '1.8' }}>
               <li><strong>AI Foundation Providers (OpenAI, Anthropic, Groq):</strong> Chat prompts and contextual messages are sent via enterprise/commercial API endpoints to generate answers. Under standard commercial API data policies, these providers do not use prompt data submitted via their APIs to train their public foundation models.</li>
-              <li><strong>Authentication (Clerk):</strong> Secure identity verification, multi-factor authentication, and session cookie management.</li>
+              <li><strong>Authentication (Firebase Authentication):</strong> Secure identity verification, email verification, and session cookie management.</li>
               <li><strong>Database & Cloud Hosting (Neon / PostgreSQL & Vercel):</strong> Encrypted database storage and serverless edge execution nodes.</li>
               <li><strong>Payment Processing (Razorpay):</strong> Tokenized, encrypted payment transactions in INR.</li>
             </ul>

@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import { ensureDbTables } from './ensureDbTables';
 import { calculateSubscriptionExpiry, evaluateSubscription, SubscriptionTier } from './subscription';
 import { logAdminAction } from './adminSecurity';
-import { clerkClient } from '@clerk/nextjs/server';
+import { identityClient } from '@/lib/firebaseServer';
 
 export type SubscriptionSource = 'razorpay' | 'admin' | 'system';
 
@@ -217,10 +217,10 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
       );
     }
 
-    // 4. Sync Clerk Metadata for fast client validation & JWT claims
+    // 4. Sync Firebase Metadata for fast client validation & JWT claims
     try {
       if (resolvedUserId && !resolvedUserId.startsWith('mock_')) {
-        const client = await clerkClient();
+        const client = await identityClient();
         await client.users.updateUserMetadata(resolvedUserId, {
           publicMetadata: {
             tier: newPlan,
@@ -229,7 +229,7 @@ export async function applyCentralSubscription(params: ApplySubscriptionParams):
           },
         });
       }
-    } catch (clerkErr) {
+    } catch (firebaseErr) {
       // Non-blocking metadata note
     }
 
