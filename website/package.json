@@ -24,7 +24,7 @@
     "@vercel/analytics": "^1.6.1",
     "@vercel/speed-insights": "1.2.0",
     "firebase": "^13.5.1",
-    "firebase-admin": "^14.7.0",
+    "firebase-admin": "^13.10.0",
     "next": "^16.0.0",
     "prisma": "^6.4.1",
     "react": "^19.0.0",
