@@ -116,7 +116,7 @@ export function verifyPaymentSignature(
   }
 
   if (!matches) {
-    console.error(`❌ [Razorpay] Signature mismatch! Generated: ${generatedSignature}, Received: ${signature}`);
+    console.error('Razorpay signature mismatch');
   } else {
     console.log(`✅ [Razorpay] Payment signature verified successfully for order: ${orderId}, payment: ${paymentId}`);
   }
@@ -151,7 +151,7 @@ export function verifyWebhookSignature(
   }
 
   if (!matches) {
-    console.error(`❌ [Razorpay Webhook] Signature mismatch! Expected: ${expectedSignature}, Received: ${signatureHeader}`);
+    console.error('Razorpay signature mismatch');
   }
 
   return matches;

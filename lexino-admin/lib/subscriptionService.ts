@@ -59,6 +59,14 @@ export async function applyAdminSubscription(params: CentralSubscriptionParams) 
 
   if (!firebaseUser.emailVerified || !primaryEmail) throw Error('Verified identity required');
   if (!prisma) throw Error('Database unavailable');
+  // Manual grants must not silently replace an outstanding Razorpay mandate.
+  const [schema] = await prisma.$queryRaw<{enabled:boolean}[]>`SELECT to_regclass('public."MonthlyBilling"') IS NOT NULL AS enabled`;
+  if (schema.enabled) {
+    const rows = await prisma.$queryRaw`SELECT 1 FROM "MonthlyBilling" WHERE "userId"=${targetUserId}
+      AND ("state" NOT IN ('cancelled','completed','expired') OR "paidUntil">CURRENT_TIMESTAMP)`;
+    if (Array.isArray(rows) && rows.length) throw Error('Resolve Razorpay billing before changing this plan.');
+  }
+
   // 2. Fetch existing DB user if database is online
   let dbUser: any = null;
   if (process.env.DATABASE_URL && prisma) {

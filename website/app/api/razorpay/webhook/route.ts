@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '../../../../lib/prisma';
 import { PLANS } from '../../../../lib/plans';
 import { verifyWebhookSignature } from '../../../../lib/razorpay';
+import { reconcileMonthly } from '@/lib/monthlyBilling';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,86 +28,36 @@ export async function POST(request: Request) {
     const eventType = event.event;
     console.log(`🔔 [Razorpay Webhook] Verified event: ${eventType} (ID: ${event.id || 'n/a'})`);
 
-    if (
-      eventType === 'payment.captured' ||
-      eventType === 'order.paid' ||
-      eventType === 'subscription.activated' ||
-      eventType === 'subscription.charged'
-    ) {
+    if (eventType.startsWith('subscription.')) {
+      if(!process.env.RAZORPAY_WEBHOOK_SECRET?.trim()) return new Response(null,{status:503});
+      const subscriptionId=event.payload?.subscription?.entity?.id;
+      if (!subscriptionId) return new Response(null,{status:400});
+      const row=await prisma.monthlyBilling.findUnique({where:{subscriptionId}});
+      if (row) {
+        const paymentId=eventType==='subscription.charged'?event.payload?.payment?.entity?.id:undefined;
+        if (eventType==='subscription.charged' && !paymentId) return new Response(null,{status:503});
+        await reconcileMonthly(row,paymentId);
+      }
+      return NextResponse.json({received:true});
+    }
+    if (eventType === 'payment.captured' || eventType === 'order.paid') {
       const paymentEntity = event.payload?.payment?.entity || {};
       const orderEntity = event.payload?.order?.entity || {};
-      const subscriptionEntity = event.payload?.subscription?.entity || {};
-      
-      const orderId = paymentEntity.order_id || orderEntity.id || subscriptionEntity.id;
-      const paymentId = paymentEntity.id || `subpay_${Date.now()}`;
+      const orderId = paymentEntity.order_id || orderEntity.id;
+      const paymentId = paymentEntity.id;
 
-      const notes = {
-        ...(orderEntity.notes || {}),
-        ...(paymentEntity.notes || {}),
-        ...(subscriptionEntity.notes || {}),
-      };
-
-      let userId = notes.userId || notes.user_id;
-      let planId = (notes.planId || notes.plan_id || '').toLowerCase();
-
-      console.log('🔍 [Razorpay Webhook] Event details:', {
-        eventType,
-        orderId,
-        paymentId,
-        notesUserId: userId,
-        notesPlanId: planId,
+      if (!orderId || !paymentId) return NextResponse.json({received:true});
+      // Recurring invoices generate payment.captured too. Only handle known one-time orders here.
+      const order=await prisma.payment.findUnique({where:{orderId}});
+      if (!order || order.status==='paid') return NextResponse.json({received:true});
+      const plan=PLANS[order.planId];
+      if (!plan || order.amount!==paymentEntity.amount || paymentEntity.currency!=='INR' ||
+          paymentEntity.status!=='captured') return new Response(null,{status:400});
+      const { activateSubscriptionForUser } = await import('@/lib/userAccount');
+      const activated=await activateSubscriptionForUser({
+        userId:order.userId, targetTier:plan.tier,planId:plan.id,orderId,paymentId,amount:order.amount,
       });
-
-      if (process.env.DATABASE_URL && orderId) {
-        try {
-          const { ensureDbTables } = await import('@/lib/ensureDbTables');
-          await ensureDbTables();
-        } catch (_) {}
-
-        try {
-          // Look up existing order in DB to recover userId or planId if missing from webhook notes
-          let existingPayment: any = null;
-          if ((prisma as any)?.payment) {
-            try {
-              existingPayment = await (prisma as any).payment.findUnique({
-                where: { orderId },
-              });
-            } catch (_) {}
-          }
-
-          // Idempotency: Skip duplicate webhook processing if this payment was already recorded as paid
-          if (existingPayment?.status === 'paid' && existingPayment?.paymentId === paymentId) {
-            console.log(`ℹ️ [Razorpay Webhook] Order ${orderId} already processed (idempotent duplicate event). Returning 200 OK.`);
-            return NextResponse.json({ status: 'ok', duplicate: true });
-          }
-
-          if (!userId && existingPayment?.userId) {
-            userId = existingPayment.userId;
-            console.log(`ℹ️ [Razorpay Webhook] Recovered userId (${userId}) from database record`);
-          }
-
-          if (!planId && existingPayment?.planId) {
-            planId = existingPayment.planId;
-          }
-
-          const targetPlan = PLANS[planId] || PLANS['pro'];
-          const targetTier = targetPlan.tier;
-
-          const { activateSubscriptionForUser } = await import('@/lib/userAccount');
-          await activateSubscriptionForUser({
-            userId,
-            email: notes.email || notes.userEmail || null,
-            targetTier,
-            planId: targetPlan.id,
-            orderId,
-            paymentId,
-            amount: paymentEntity.amount || targetPlan.amountInPaise,
-          });
-          console.log(`✅ [Razorpay Webhook] Activated ${targetPlan.name} for user ${userId || 'unknown'} via ${eventType}`);
-        } catch (dbErr) {
-          console.error('❌ [Razorpay Webhook] Database update failed:', dbErr);
-        }
-      }
+      if (!activated.user) return new Response(null,{status:503});
     } else if (eventType === 'payment.failed') {
       const paymentEntity = event.payload?.payment?.entity || {};
       const orderId = paymentEntity.order_id;
@@ -114,7 +65,7 @@ export async function POST(request: Request) {
         try {
           if ((prisma as any)?.payment) {
             await (prisma as any).payment.updateMany({
-              where: { orderId },
+              where: { orderId, status:'created' },
               data: { status: 'failed' },
             });
             console.log(`ℹ️ [Razorpay Webhook] Marked order ${orderId} as failed`);
@@ -128,6 +79,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: 'ok', received: true, processed: true });
   } catch (error: any) {
     console.error('❌ [Razorpay Webhook] Internal handler error:', error);
-    return NextResponse.json({ error: error.message || 'Webhook internal error' }, { status: 500 });
+    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 });
   }
 }

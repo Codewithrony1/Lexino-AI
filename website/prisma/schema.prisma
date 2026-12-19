@@ -222,3 +222,17 @@ model AuthCode {
   @@index([issued], map: "auth_code_issued")
   @@map("auth_code")
 }
+
+model MonthlyBilling {
+  userId String @id
+  subscriptionId String @unique
+  providerPlanId String
+  planId String
+  amount Int
+  state String
+  paidUntil DateTime?
+  checkoutUntil DateTime
+  studentNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

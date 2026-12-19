@@ -1,3 +1,4 @@
+import { hasOpenBilling } from '@/lib/monthlyBilling';
 import { NextResponse } from 'next/server';
 import { verifyAdminAuth } from '../../../../lib/adminAuth';
 import { prisma } from '../../../../lib/prisma';
@@ -203,6 +204,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true });
     }
 
+    if (await hasOpenBilling(targetUserId))
+      return NextResponse.json({error:'This account has a Razorpay billing period or pending mandate. Resolve AutoPay before changing plans.'},{status:409});
+
     // Central Subscription Action Resolution
     let centralAction: 'ACTIVATE' | 'EXTEND' | 'CHANGE_PLAN' | 'DEACTIVATE' = 'ACTIVATE';
     let targetTier: 'FREE' | 'STUDENT' | 'PRO' = 'STUDENT';
@@ -271,6 +275,9 @@ export async function DELETE(request: Request) {
     if (!targetUserId) {
       return NextResponse.json({ error: 'Missing targetUserId' }, { status: 400 });
     }
+
+    if (await hasOpenBilling(targetUserId))
+      return NextResponse.json({error:'Resolve Razorpay billing before deleting this account.'},{status:409});
 
     // 1. Delete from Firebase
     const client = await identityClient();

@@ -1,3 +1,4 @@
+import { hasOpenBilling } from '@/lib/monthlyBilling';
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@/lib/firebaseServer';
 import { prisma } from '../../../../lib/prisma';
@@ -57,6 +58,11 @@ export async function POST(request: Request) {
       );
     }
 
+    if (await hasOpenBilling(userId)) {
+      return NextResponse.json({
+        message:'Manage your monthly subscription in Account before making another purchase.'
+      },{status:409});
+    }
     const receipt = `rcpt_${plan.id}_${Date.now().toString().slice(-8)}`;
 
     const order = await createRazorpayOrder({

@@ -27,6 +27,7 @@ for (const local of [true,false]) test((local?'local':'hosted')+' admin subscrip
     updateUserMetadata: async (id,data)=>{assert.equal(id,record.id);Object.assign(claims,data.publicMetadata)}
   }});
   const prisma = {
+    $queryRaw:async()=>[{enabled:false}],
     user: {findUnique: async ()=>({...record}), update:async ({data})=>Object.assign(record,data),
       upsert:async ({update})=>Object.assign(record,update)},
     adminAuditLog:{create:async data=>audit.push(data)}

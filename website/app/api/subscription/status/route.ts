@@ -1,3 +1,4 @@
+import { billingConfigured } from '@/lib/monthlyBilling';
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@/lib/firebaseServer';
 import { prisma } from '@/lib/prisma';
@@ -101,6 +102,8 @@ export async function GET(request: Request) {
     }
 
     const latestPayment = dbUser?.payments?.[0] || null;
+    const billing = billingConfigured()
+      ? await prisma.monthlyBilling.findUnique({where:{userId:authUserId}}) : null;
     const planKey = activeTier === 'PRO' ? 'pro' : (activeTier === 'STUDENT' ? 'student' : 'explorer');
     const planDetails = PLANS[planKey] || PLANS['explorer'];
 
@@ -124,7 +127,8 @@ export async function GET(request: Request) {
       startedOn: subInfo.startedAt ? subInfo.startedAt.toISOString() : null,
       currentPeriodEnd: subInfo.expiresAt ? subInfo.expiresAt.toISOString() : null,
       daysRemaining: subInfo.daysRemaining,
-      autoRenew: false,
+      autoRenew: billing?.state === 'active',
+      billingState: billing?.state ?? null,
       lastPaymentId: latestPayment?.paymentId || null,
       lastOrderId: latestPayment?.orderId || null,
       amountPaid: latestPayment?.amount || 0,
