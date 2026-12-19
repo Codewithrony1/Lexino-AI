@@ -5,7 +5,6 @@
   "private": true,
   "description": "Lexino.ai frontend + Vercel serverless API",
   "scripts": {
-    "prebuild": "node -e \"if(process.env.VERCEL_ENV==='preview' && process.env.VERCEL_GIT_COMMIT_REF==='codex/firebase-auth')require('child_process').execFileSync(process.execPath,['scripts/migrate-identities.cjs'],{stdio:'inherit'})\"",
     "dev": "node scripts/sync-templates.cjs && next dev",
     "build": "node scripts/sync-templates.cjs && prisma generate && next build",
     "start": "next start",
