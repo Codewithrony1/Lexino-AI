@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import styles from './AccountControls.module.css';
 
 type Profile = { fullName:string; firstName:string; imageUrl:string; emailAddresses:{emailAddress:string}[] };
 
@@ -19,35 +21,84 @@ export async function signOut() {
 
 export function UserButton({afterSignOutUrl}:{afterSignOutUrl:string}) {
   const {user} = useUser();
-  const [open,setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const [position,setPosition] = useState<{top:number;right:number}|null>(null);
+  useEffect(()=>{
+    if (!position) return;
+    const close = () => setPosition(null);
+    const outside = (e:Event) => {
+      if (!(e.target instanceof Node) || (!button.current?.contains(e.target) && !popup.current?.contains(e.target))) close();
+    };
+    const escape = (e:KeyboardEvent) => {
+      if(e.key==='Escape'){close();button.current?.focus();}
+    };
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('focusin',outside);
+    document.addEventListener('keydown',escape);
+    document.addEventListener('lexino:close-avatar',close);
+    window.addEventListener('resize',close);
+    window.addEventListener('scroll',outside,true);
+    popup.current?.querySelector('a')?.focus({preventScroll:true});
+    return ()=>{
+      document.removeEventListener('pointerdown',outside,true);
+      document.removeEventListener('focusin',outside);
+      document.removeEventListener('keydown',escape);
+      document.removeEventListener('lexino:close-avatar',close);
+      window.removeEventListener('resize',close);
+      window.removeEventListener('scroll',outside,true);
+    };
+  },[position]);
   if (!user) return null;
-  return <div style={{position:'relative'}}>
-    <button aria-label="Account menu" aria-expanded={open} onClick={()=>setOpen(!open)}
-      className="clerk-header-avatar" style={{borderRadius:'50%',width:34,height:34,overflow:'hidden',padding:0,cursor:'pointer'}}>
-      {user.imageUrl ? <img alt="" width="34" height="34" src={user.imageUrl}/> : (user.firstName || user.emailAddresses[0].emailAddress)[0]?.toUpperCase()}
+  const email=user.emailAddresses[0].emailAddress;
+  return <>
+    <button ref={button} type="button" aria-label="Account menu" aria-expanded={!!position}
+      aria-controls={position?'account-popover':undefined} className={'clerk-header-avatar '+styles.avatar}
+      onClick={e=>{
+        if(position) return setPosition(null);
+        document.dispatchEvent(new Event('lexino:open-avatar'));
+        const rect=e.currentTarget.getBoundingClientRect();
+        setPosition({top:rect.bottom+10,right:Math.max(12,window.innerWidth-rect.right)});
+      }}>
+      {user.imageUrl ? <img alt="" src={user.imageUrl}/> : (user.firstName || email)[0]?.toUpperCase()}
     </button>
-    {open && <div className="clerk-header-popover" style={{position:'absolute',right:0,zIndex:100,display:'grid',gap:14,padding:18,width:205,background:'#101626',color:'white',borderRadius:14}}>
-      <a href="/account" style={{color:'inherit'}}>Manage account</a>
+    {position && createPortal(<div ref={popup} className={styles.popover} id="account-popover" style={position}>
+      <strong>{user.fullName || 'Lexino AI'}</strong><small>{email}</small>
+      <a href="/account">Manage account <span aria-hidden="true">→</span></a>
       <button onClick={async()=>{await signOut();location.assign(afterSignOutUrl)}}>Sign out</button>
-    </div>}
-  </div>;
+    </div>,document.body)}
+  </>;
 }
 
-export function UserProfile() {
-  const {user} = useUser();
-  const [status,setStatus] = useState('');
-  if (!user) return null;
-  return <form style={{display:'grid',gap:16,padding:24}} onSubmit={async e=>{
+export function UserProfile({name,email,avatar}:{name:string;email:string;avatar:string}) {
+  const [saved,setSaved]=useState(name);
+  const [draft,setDraft]=useState(name);
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('');
+  return <form className={styles.profile} onSubmit={async e=>{
     e.preventDefault();
-    const name = new FormData(e.currentTarget).get('name');
-    const res = await fetch('/api/auth/session',{method:'PATCH', headers:{'x-lexino-auth':'1','Content-Type':'application/json'},body:JSON.stringify({name})});
-    setStatus(res.ok ? 'Profile updated' : 'Update failed');
+    const value=draft.trim();
+    if(!value || busy || value===saved) return;
+    setBusy(true);
+    try {
+      const res=await fetch('/api/auth/session',{method:'PATCH',headers:{'x-lexino-auth':'1','Content-Type':'application/json'},body:JSON.stringify({name:value})});
+      if(!res.ok) throw new Error();
+      setSaved(value);setDraft(value);setStatus('Changes saved');
+    } catch {setStatus('Could not save. Please try again.')}
+    finally {setBusy(false);}
   }}>
-    <strong>Profile details</strong>
-    <span>{user.emailAddresses[0].emailAddress}</span>
-    <label>Full name <input name="name" required maxLength={100} defaultValue={user.fullName}/></label>
-    <button>Save changes</button>
-    <span role="status">{status}</span>
-    <button type="button" onClick={async()=>{await signOut();location.assign('/login')}}>Sign out</button>
+    <div className={styles.identity}>
+      {avatar?<img src={avatar} alt=""/>:<span>{(saved||email)[0]?.toUpperCase()}</span>}
+      <div><strong>{saved}</strong><small>{email}</small></div>
+    </div>
+    <label>Full name<input required maxLength={100} autoComplete="name" value={draft} disabled={busy}
+      onChange={e=>{setDraft(e.target.value);setStatus('')}}/></label>
+    <div className={styles.actions}>
+      <button disabled={busy || !draft.trim() || draft.trim()===saved}>{busy?'Saving…':'Save changes'}</button>
+      <button type="button" disabled={busy} onClick={async()=>{
+        try{await signOut();location.assign('/login')}catch{setStatus('Could not sign out. Please retry.')}
+      }}>Sign out</button>
+    </div>
+    <small role="status">{status}</small>
   </form>;
 }

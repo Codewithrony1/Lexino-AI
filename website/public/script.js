@@ -550,10 +550,27 @@
             }
         }
 
+        function dismissChatMenus(except) {
+            for (const close of [closeSidebarAccountMenu, closeRailQuickMenu, closeDownloadMenu,
+                closeMobileHeaderMenu, closeModelMenu, closeChatContextMenu, closeMessageMoreMenus]) {
+                if (close !== except) close();
+            }
+            document.dispatchEvent(new Event('lexino:close-avatar'));
+        }
+
+        document.addEventListener('lexino:open-avatar', () => dismissChatMenus());
+
+        function prefersPinnedSidebar() {
+            const preference = document.documentElement.getAttribute('data-sidebar-behavior') || 'fixed';
+            return window.matchMedia('(min-width: 1025px)').matches && preference === 'fixed';
+        }
+
         function setDrawerState(state, moveFocus = false) {
             const sidebar = document.getElementById('sidebar');
             const opener = document.querySelector('#lexino-chat .mobile-menu-btn');
             if (!sidebar || !opener) return;
+            if (state === 'open' && prefersPinnedSidebar()) state = 'pinned';
+            if (sidebar.dataset.drawer !== state) dismissChatMenus();
             const open = state !== 'closed';
             sidebar.classList.remove('hidden', 'collapsed');
             sidebar.dataset.drawer = state;
@@ -575,9 +592,7 @@
         }
 
         function updateSidebarUI() {
-            const preference = document.documentElement.getAttribute('data-sidebar-behavior') || 'fixed';
-            const pinned = window.matchMedia('(min-width: 1025px)').matches && preference === 'fixed';
-            setDrawerState(pinned ? 'pinned' : 'closed');
+            setDrawerState(prefersPinnedSidebar() ? 'pinned' : 'closed');
         }
 
         window.matchMedia('(min-width: 1025px)').addEventListener('change', updateSidebarUI);
@@ -992,6 +1007,7 @@
         };
 
         window.setSidebarBehavior = function(behavior) {
+            const changed = document.documentElement.getAttribute('data-sidebar-behavior') !== behavior;
             document.documentElement.setAttribute('data-sidebar-behavior', behavior);
             localStorage.setItem('lexino_sidebar_behavior', behavior);
             
@@ -999,15 +1015,7 @@
                 opt.classList.toggle('active', opt.id === 'sidebar-' + behavior);
             });
             
-            const sidebar = document.getElementById('sidebar');
-            if (sidebar) {
-                if (behavior === 'collapsed') {
-                    sidebar.classList.add('collapsed');
-                } else {
-                    sidebar.classList.remove('collapsed');
-                }
-                updateSidebarUI();
-            }
+            if (changed) updateSidebarUI();
         };
 
         window.setChatWidth = function(width) {
@@ -1684,6 +1692,7 @@
         }
 
         function toggleRailQuickMenu(event) {
+            dismissChatMenus(closeRailQuickMenu);
             if (event) {
                 event.stopPropagation();
             }
@@ -1710,11 +1719,12 @@
         }
 
         function toggleSidebarAccountMenu(event) {
+            dismissChatMenus(closeSidebarAccountMenu);
             if (event) {
                 event.stopPropagation();
             }
-            closeDownloadMenu();
             const menu = document.getElementById("sidebarAccountMenu");
+            if (menu?.classList.contains("active")) return closeSidebarAccountMenu();
             if (!menu) return;
             const sidebar = document.getElementById("sidebar");
             const isOpen = menu.classList.toggle("active");
@@ -1733,6 +1743,7 @@
             if (submenu) submenu.classList.remove("active");
             const helpBtn = document.getElementById("helpMenuBtn");
             if (helpBtn) {
+                helpBtn.setAttribute("aria-expanded", "false");
                 const arrow = helpBtn.querySelector(".arrow-right");
                 if (arrow) arrow.style.transform = "rotate(0deg)";
             }
@@ -1746,6 +1757,7 @@
         }
 
         function toggleDownloadMenu(event) {
+            dismissChatMenus(closeDownloadMenu);
             if (event) {
                 event.stopPropagation();
             }
@@ -2030,6 +2042,7 @@
         }
 
         function openChatContextMenu(event, chatId) {
+            dismissChatMenus();
             event.preventDefault();
             const menu = document.getElementById("chatContextMenu");
             if (!menu || !chatId) return;
@@ -2766,6 +2779,7 @@
             const btn = document.getElementById("helpMenuBtn");
             if (submenu && btn) {
                 const isActive = submenu.classList.toggle("active");
+                btn.setAttribute("aria-expanded", String(isActive));
                 const arrow = btn.querySelector(".arrow-right");
                 if (arrow) {
                     arrow.style.transform = isActive ? "rotate(90deg)" : "rotate(0deg)";
@@ -2917,6 +2931,7 @@
         }
 
         function toggleMobileHeaderMenu(event) {
+            dismissChatMenus(closeMobileHeaderMenu);
             event.stopPropagation();
             const menu = document.getElementById("mobileHeaderMenu");
             const button = document.getElementById("mobileMoreBtn");
@@ -3134,6 +3149,7 @@
         }
 
         function toggleModelMenu(event) {
+            dismissChatMenus(closeModelMenu);
             if (event) event.stopPropagation();
 
             const selector = document.querySelector('.model-selector');
@@ -4121,6 +4137,7 @@
             closeRailQuickMenu();
             closeSidebarAccountMenu();
             closeMobileHeaderMenu();
+            closeDownloadMenu();
             closeModelMenu();
             closeFeedbackModal();
         });

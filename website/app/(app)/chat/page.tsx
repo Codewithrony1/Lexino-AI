@@ -297,6 +297,7 @@ export default async function ChatPage() {
           position: absolute;
           inset: 0;
           z-index: 105;
+          pointer-events: none;
           background: rgb(0 0 0 / 32%);
           opacity: 0;
           visibility: hidden;
@@ -305,6 +306,7 @@ export default async function ChatPage() {
         #lexino-chat .container:has(> #sidebar[data-drawer="open"]) > .drawer-backdrop {
           visibility: visible;
           opacity: 1;
+          pointer-events: auto;
           transition-delay: 0s;
         }
         #lexino-chat .mobile-menu-btn {
@@ -343,6 +345,11 @@ export default async function ChatPage() {
           opacity: 0;
         }
         @media (min-width: 1025px) {
+          #lexino-chat .container {
+            box-sizing: border-box;
+            transition: padding-left 240ms cubic-bezier(.2,.75,.25,1);
+          }
+          #lexino-chat .chat-container { min-width: 0; }
           #lexino-chat .container:has(> #sidebar[data-drawer="pinned"]) {
             padding-left: calc(var(--sidebar-width) + 8px);
           }
@@ -350,7 +357,7 @@ export default async function ChatPage() {
           #lexino-chat #sidebar[data-drawer="closed"] { transform: translateX(calc(-100% - 10px)); }
         }
         @media (prefers-reduced-motion: reduce) {
-          #lexino-chat #sidebar, #lexino-chat .drawer-backdrop,
+          #lexino-chat .container, #lexino-chat #sidebar, #lexino-chat .drawer-backdrop,
           #lexino-chat .mobile-menu-btn::before, #lexino-chat #sidebar .sidebar-collapse-btn {
             transition: none;
           }

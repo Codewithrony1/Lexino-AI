@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { UserProfile } from '@/components/auth/AccountControls';
 import { auth, currentUser } from '@/lib/firebaseServer';
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
+import styles from './account.module.css';
 import { prisma } from '@/lib/prisma';
 import { evaluateSubscription } from '@/lib/subscription';
 import { PLANS } from '@/lib/plans';
@@ -97,12 +97,13 @@ export default async function AccountPage() {
     }
   }
 
-  const latestPayment = dbUser?.payments?.[0] || null;
+
   const planKey = activeTier === 'PRO' ? 'pro' : (activeTier === 'STUDENT' ? 'student' : 'explorer');
   const planDetails = PLANS[planKey] || PLANS['explorer'];
 
-  const dailyLimit = activeTier === 'PRO' ? 1500 : (activeTier === 'STUDENT' ? 300 : 50);
-  const queriesUsedToday = dbUser?.messageCountToday || 0;
+  const dailyLimit = planDetails.queriesPerDay;
+  const today = new Date().toISOString().slice(0,10);
+  const queriesUsedToday = dbUser?.lastMessageAt?.toISOString().startsWith(today) ? dbUser.messageCountToday : 0;
   const queriesRemainingToday = Math.max(0, dailyLimit - queriesUsedToday);
   const usagePercent = Math.min(100, Math.round((queriesUsedToday / dailyLimit) * 100));
 
@@ -115,155 +116,35 @@ export default async function AccountPage() {
     : null;
 
   return (
-    <main style={{
-      minHeight: '100vh',
-      background: 'linear-gradient(135deg, #030506 0%, #071017 44%, #020405 100%)',
-      color: '#f8fafc',
-      padding: '40px 20px',
-      fontFamily: 'Inter, sans-serif'
-    }}>
-      <div style={{ maxWidth: '880px', margin: '0 auto' }}>
-        <header style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderBottom: '1px solid rgba(52, 211, 153, 0.22)',
-          paddingBottom: '20px',
-          marginBottom: '28px'
-        }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>Account & Subscription Hub</h1>
-            <p style={{ margin: '4px 0 0', color: '#a6b6c8', fontSize: '13.5px' }}>Manage your Lexino AI subscription tier, quota limits, and security controls</p>
-          </div>
-          <Link href="/chat" style={{
-            background: 'rgba(52, 211, 153, 0.12)',
-            border: '1px solid rgba(52, 211, 153, 0.22)',
-            color: '#34d399',
-            padding: '8px 16px',
-            borderRadius: '8px',
-            textDecoration: 'none',
-            fontSize: '13px',
-            fontWeight: 700,
-            transition: 'all 0.2s ease',
-          }}>
-            ← Return to Chat
-          </Link>
+    <main className={styles.hub}>
+      <div className={styles.wrap}>
+        <header className={styles.header}>
+          <a href="/chat">← Back to chat</a>
+          <h1>Account &amp; Subscription Hub</h1>
         </header>
-
-        {/* Real-Time Subscription & Billing Status Card (Phase 9.5) */}
-        <section style={{
-          background: 'rgba(9, 16, 24, 0.75)',
-          border: '1px solid rgba(52, 211, 153, 0.25)',
-          borderRadius: '16px',
-          padding: '24px',
-          marginBottom: '28px',
-          backdropFilter: 'blur(12px)',
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.35)',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px', marginBottom: '20px' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '20px' }}>💳</span>
-                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#f8fafc' }}>
-                  Current Plan: <span style={{ color: activeTier === 'PRO' ? '#00f0ff' : (activeTier === 'STUDENT' ? '#fbbf24' : '#34d399') }}>{planDetails.name}</span>
-                </h2>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  textTransform: 'uppercase',
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  background: activeTier === 'PRO' ? 'rgba(0, 240, 255, 0.15)' : (activeTier === 'STUDENT' ? 'rgba(251, 191, 36, 0.15)' : 'rgba(148, 163, 184, 0.15)'),
-                  color: activeTier === 'PRO' ? '#00f0ff' : (activeTier === 'STUDENT' ? '#fbbf24' : '#94a3b8'),
-                  border: `1px solid ${activeTier === 'PRO' ? 'rgba(0, 240, 255, 0.3)' : (activeTier === 'STUDENT' ? 'rgba(251, 191, 36, 0.3)' : 'rgba(148, 163, 184, 0.3)')}`,
-                }}>
-                  {status === 'active' ? '● Active' : (status === 'expired' ? '⚠️ Expired' : 'Free Tier')}
-                </span>
-              </div>
-              <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8' }}>
-                {activeTier === 'FREE'
-                  ? 'You are currently on the free Explorer tier with 50 daily queries.'
-                  : `Active ${planDetails.name} Plan subscription with priority neural streaming.`}
-              </p>
+        <div className={styles.grid}>
+          <section className={styles.plan}>
+            <h2>Current plan</h2>
+            <div className={styles.row}>
+              <strong>{planDetails.name}</strong>
+              <span className={styles.badge}>{status === 'active' ? 'Active' : 'Free tier'}</span>
             </div>
-
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <Link href="/pricing" style={{
-                background: activeTier === 'FREE' ? 'linear-gradient(135deg, #10b981, #059669)' : 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: '#fff',
-                padding: '9px 18px',
-                borderRadius: '8px',
-                textDecoration: 'none',
-                fontSize: '13px',
-                fontWeight: 700,
-              }}>
-                {activeTier === 'FREE' ? 'Upgrade Plan ⚡' : 'Change / Renew Plan'}
-              </Link>
-            </div>
-          </div>
-
-          {/* Quota and Validity Breakdown Grid */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: '14px',
-            padding: '16px',
-            background: 'rgba(0, 0, 0, 0.3)',
-            borderRadius: '12px',
-            border: '1px solid rgba(255, 255, 255, 0.06)',
-            marginBottom: '16px',
-          }}>
-            <div>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>Daily Quota</div>
-              <div style={{ fontSize: '17px', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
-                {dailyLimit} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>queries / day</span>
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>Remaining Today</div>
-              <div style={{ fontSize: '17px', fontWeight: 800, color: queriesRemainingToday > 0 ? '#34d399' : '#f87171', marginTop: '2px' }}>
-                {queriesRemainingToday} <span style={{ fontSize: '12px', fontWeight: 500, color: '#94a3b8' }}>available</span>
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>Validity / Renewal</div>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: expiryFormatted ? '#f8fafc' : '#94a3b8', marginTop: '4px' }}>
-                {expiryFormatted ? `Renews on ${expiryFormatted}` : 'No expiry (Free Tier)'}
-              </div>
-            </div>
-          </div>
-
-          {/* Daily Usage Progress Bar */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#94a3b8', marginBottom: '6px' }}>
-              <span>Today's Energy Consumption</span>
-              <span>{queriesUsedToday} / {dailyLimit} queries used ({usagePercent}%)</span>
-            </div>
-            <div style={{ width: '100%', height: '6px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '3px', overflow: 'hidden' }}>
-              <div style={{
-                width: `${usagePercent}%`,
-                height: '100%',
-                background: usagePercent > 80 ? 'linear-gradient(90deg, #f59e0b, #ef4444)' : 'linear-gradient(90deg, #10b981, #00f0ff)',
-                borderRadius: '3px',
-                transition: 'width 0.3s ease',
-              }} />
-            </div>
-          </div>
-        </section>
-
-        {/* Firebase Security & Profile Management */}
-        <section style={{
-          background: 'rgba(9, 16, 24, 0.65)',
-          border: '1px solid rgba(52, 211, 153, 0.15)',
-          borderRadius: '16px',
-          padding: '24px',
-          backdropFilter: 'blur(10px)'
-        }}>
-          <UserProfile />
-        </section>
+            <p>{activeTier === 'FREE' ? (dbUser?.subscriptionStatus === 'expired' ? 'Your previous plan has expired.' : 'No expiry date') :
+              expiryFormatted ? 'Valid until ' + expiryFormatted : 'No expiry date'}</p>
+            <a className={styles.upgrade} href="/pricing">{activeTier==='FREE'?'Upgrade plan':'Change or renew plan'} <span aria-hidden="true">↗</span></a>
+          </section>
+          <section className={styles.usage}>
+            <h2>Daily usage</h2>
+            <div className={styles.row}><strong>{queriesRemainingToday}</strong> queries left</div>
+            <progress value={Math.min(queriesUsedToday,dailyLimit)} max={dailyLimit} aria-label="Queries used today"/>
+            <p>{queriesUsedToday} of {dailyLimit} used · {usagePercent}%</p>
+            <p>Resets daily at 00:00 UTC</p>
+          </section>
+          <section className={styles.details}>
+            <h2>Profile details</h2>
+            <UserProfile name={userName} email={userEmail} avatar={avatarUrl}/>
+          </section>
+        </div>
       </div>
     </main>
   );
