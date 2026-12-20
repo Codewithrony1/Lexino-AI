@@ -5,6 +5,7 @@
   "private": true,
   "description": "Lexino.ai frontend + Vercel serverless API",
   "scripts": {
+    "prebuild": "node scripts/check-billing.cjs",
     "dev": "node scripts/sync-templates.cjs && next dev",
     "build": "node scripts/sync-templates.cjs && prisma generate && next build",
     "start": "next start",

@@ -333,14 +333,44 @@ function loadRazorpaySdk() {
     });
 }
 
-function openPlanCheckout(planId) {
-    if (planId === 'student') {
+function loginForCheckout(planId) {
+    location.assign('/login?redirect_url=' + encodeURIComponent('/pricing?checkout=' + planId));
+}
+
+let checkingSession = false;
+async function openPlanCheckout(planId, returning = false, note = '') {
+    if (checkingSession || isRazorpayLoading || !['student','pro'].includes(planId)) return;
+    checkingSession = true;
+    try {
+        const res = await fetch('/api/subscription/status', {cache:'no-store'});
+        if (res.status !== 401 && !res.ok) throw new Error();
+        if (res.status === 401 || (await res.json()).authenticated !== true) {
+            if (!returning) loginForCheckout(planId);
+            return;
+        }
+    } catch {
+        alert('Unable to check your sign-in. Please try again.');
+        return;
+    } finally {
+        checkingSession = false;
+    }
+    if (planId === 'student' && !note) {
         const modal = document.getElementById('studentVerificationModal');
         if (modal) modal.style.display = 'flex';
     } else {
-        initiateRazorpayPayment('pro', '');
+        initiateRazorpayPayment(planId, note);
     }
 }
+
+function resumePlanCheckout() {
+    const url = new URL(location.href);
+    const plan = url.searchParams.get('checkout');
+    if (url.pathname !== '/pricing' || !['student','pro'].includes(plan)) return;
+    url.searchParams.delete('checkout');
+    history.replaceState(history.state, '', url);
+    return openPlanCheckout(plan, true);
+}
+window.addEventListener('DOMContentLoaded', resumePlanCheckout, {once:true});
 
 function closeStudentModal() {
     const modal = document.getElementById('studentVerificationModal');
@@ -360,7 +390,7 @@ function handleStudentVerificationSubmit(event) {
 
     const note = `Institute: ${institute} | Course: ${course} | Roll: ${rollId}`;
     closeStudentModal();
-    initiateRazorpayPayment('student', note);
+    openPlanCheckout('student', false, note);
 }
 
 function chooseBilling(amount, cycles) {
@@ -389,7 +419,8 @@ async function monthlyRequest(body) {
         method:'POST',headers:{'Content-Type':'application/json','x-lexino-auth':'1'},body:JSON.stringify(body)
     });
     if (res.status===401) {
-        location.assign('/login?redirect_url='+encodeURIComponent(location.origin+'/pricing'));
+        if (body.action === 'start') loginForCheckout(body.planId);
+        else location.assign('/login?redirect_url=/account');
         return null;
     }
     const data = await res.json();
@@ -472,12 +503,7 @@ async function initiateRazorpayPayment(planId, studentIdNote) {
         });
 
         if (createOrderRes.status === 401) {
-            // User needs to authenticate first
-            const isProduction = window.location.hostname.endsWith('lexinoai.in');
-            const returnUrl = isProduction ? 'https://www.lexinoai.in/pricing' : '/pricing';
-            window.location.href = isProduction 
-                ? 'https://www.lexinoai.in/login?redirect_url=' + encodeURIComponent(returnUrl)
-                : '/login?redirect_url=/pricing';
+            loginForCheckout(planId);
             return;
         }
 
@@ -718,7 +744,7 @@ function closeFailureModal() {
 
 function retryLastPayment() {
     closeFailureModal();
-    initiateRazorpayPayment(lastAttemptedPlan, lastStudentIdNote);
+    openPlanCheckout(lastAttemptedPlan, false, lastStudentIdNote);
 }
 
 // Newsletter subscription

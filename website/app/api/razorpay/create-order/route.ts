@@ -124,7 +124,7 @@ export async function POST(request: Request) {
   } catch (error: any) {
     console.error('Error in /api/razorpay/create-order:', error);
     return NextResponse.json(
-      { error: 'order_creation_failed', message: error.message || 'Failed to create payment order.' },
+      { error: 'order_creation_failed', message: 'Payment service is temporarily unavailable. Please try again later.' },
       { status: 500 }
     );
   }
