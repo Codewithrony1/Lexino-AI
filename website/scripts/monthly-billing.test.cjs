@@ -96,6 +96,19 @@ test('verified first payment and duplicate notifications grant exactly one bille
   assert.equal(+s.user.subscriptionExpiresAt,s.invoice.billing_end*1000);
   assert.equal(s.payments.length,1);
 });
+test('account refresh activates a delayed invoice even without the checkout callback',async()=>{
+  const s=setup();await s.start();
+  const body={action:'refresh',subscriptionId:'sub_A'};
+  assert.equal((await s.post(body)).status,200);
+  assert.equal(s.user.tier,undefined);
+  s.invoices.push(s.invoice);
+  assert.equal((await s.post({...body,subscriptionId:'sub_B'})).status,409);
+  assert.equal(s.user.tier,undefined);
+  assert.equal((await s.post(body)).status,200);
+  assert.equal(s.user.tier,'STUDENT');
+  await s.sync('pay_A');
+  assert.equal(s.payments.length,1);
+});
 test('wrong currency, unpaid, wrong subscription or amount never unlock access',async()=>{
   const s=setup();await s.start();
   for(const change of [{currency:'USD'},{status:'issued'},{subscription_id:'sub_B'},{amount_paid:100}]){

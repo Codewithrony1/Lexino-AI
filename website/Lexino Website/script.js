@@ -363,7 +363,70 @@ function handleStudentVerificationSubmit(event) {
     initiateRazorpayPayment('student', note);
 }
 
+function chooseBilling(amount, cycles) {
+    return new Promise(resolve => {
+        const dialog = document.createElement('dialog');
+        dialog.style.cssText = 'margin:auto;width:min(420px,92vw);padding:26px;border:1px solid #365258;border-radius:20px;color:#eef9fa;background:#101b24;box-shadow:0 16px 100px #000b';
+        dialog.setAttribute('aria-labelledby','billingTitle');
+        dialog.innerHTML = '<h2 id="billingTitle">Choose billing</h2><p style="line-height:1.6;margin:14px 0;color:#c5d5df"></p><form method="dialog" style="display:grid;gap:10px"></form>';
+        const price = '₹' + (amount / 100);
+        dialog.querySelector('p').textContent = 'AutoPay charges ' + price + ' today and every month for up to ' + cycles + ' payments. Approve the mandate in Razorpay. Turn it off in Account before the next charge. You keep access for the paid period.';
+        for (const [value,label] of [['monthly','Continue with AutoPay · '+price+'/month'],['once','Pay once · '+price+' for 30 days'],['cancel','Cancel']]) {
+            const button = document.createElement('button');
+            button.value = value;
+            button.textContent = label;
+            button.style.cssText = 'border:none;padding:14px;border-radius:10px;cursor:pointer;background:#223743;color:white;font:inherit';
+            dialog.querySelector('form').append(button);
+        }
+        dialog.addEventListener('close',()=>{dialog.remove();resolve(dialog.returnValue);},{once:true});
+        document.body.append(dialog);
+        dialog.showModal();
+    });
+}
+
+async function monthlyRequest(body) {
+    const res = await fetch('/api/razorpay/monthly', {
+        method:'POST',headers:{'Content-Type':'application/json','x-lexino-auth':'1'},body:JSON.stringify(body)
+    });
+    if (res.status===401) {
+        location.assign('/login?redirect_url='+encodeURIComponent(location.origin+'/pricing'));
+        return null;
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Check billing in Account.');
+    return data;
+}
+
+async function monthlyCheckout(planId,studentIdNote,amount,cycles) {
+    const data = await monthlyRequest({action:'start',planId,studentIdNote,amount,cycles,consent:true});
+    if (!data) return;
+    const checkout = new window.Razorpay({
+        key:data.key, subscription_id:data.subscriptionId, name:'Lexino AI',
+        description: 'Monthly AutoPay · ₹'+amount/100, prefill:{email:data.email},theme:{color:'#10b981'},
+        handler: async response=>{
+            const subscriptionId = data.subscriptionId;
+            for (let attempt=0;attempt<4;attempt++) {
+                try {
+                    const status = await monthlyRequest(attempt===0 ? {
+                        action:'confirm',subscriptionId,paymentId:response.razorpay_payment_id,signature:response.razorpay_signature
+                    } : {action:'refresh',subscriptionId});
+                    if (status && Date.parse(status.expiresAt)>Date.now()) {
+                        showPaymentSuccess(status);
+                        return;
+                    }
+                } catch { /* Razorpay may still be settling the first invoice. */ }
+                await new Promise(resolve=>setTimeout(resolve,2000));
+            }
+            alert('Waiting for payment confirmation. Check Account before paying again.');
+            location.assign('/account');
+        }
+    });
+    checkout.open();
+}
+
 async function initiateRazorpayPayment(planId, studentIdNote) {
+    if (isRazorpayLoading) return;
+    isRazorpayLoading = true;
     lastAttemptedPlan = planId;
     lastStudentIdNote = studentIdNote;
 
@@ -391,7 +454,15 @@ async function initiateRazorpayPayment(planId, studentIdNote) {
     }
 
     try {
+        const config = await fetch('/api/razorpay/config',{cache:'no-store'}).then(r=>r.json());
+        const amount = config.monthly?.[planId];
+        const mode = amount ? await chooseBilling(amount,config.monthly.cycles) : 'once';
+        if (!['monthly','once'].includes(mode)) return;
         await loadRazorpaySdk();
+        if (mode==='monthly') {
+            await monthlyCheckout(planId,studentIdNote,amount,config.monthly.cycles);
+            return;
+        }
 
         // 1. Create order on server
         const createOrderRes = await fetch('/api/razorpay/create-order', {
@@ -560,6 +631,7 @@ async function initiateRazorpayPayment(planId, studentIdNote) {
         console.error('Payment initiation error:', err);
         showPaymentFailure(err.message || 'Failed to initialize payment gateway.');
     } finally {
+        isRazorpayLoading = false;
         if (targetBtn) {
             targetBtn.disabled = false;
             targetBtn.textContent = originalBtnText;

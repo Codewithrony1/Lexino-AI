@@ -1,5 +1,8 @@
+import { billingConfigured } from '@/lib/monthlyBilling';
 import type { Metadata } from 'next';
 import { UserProfile } from '@/components/auth/AccountControls';
+import { MonthlyControls } from '@/components/auth/MonthlyControls';
+import { canReplace } from '@/lib/monthlyBilling';
 import { auth, currentUser } from '@/lib/firebaseServer';
 import { redirect } from 'next/navigation';
 import styles from './account.module.css';
@@ -32,6 +35,8 @@ export default async function AccountPage() {
   }
 
   const userId = authResult.userId;
+  const monthly = billingConfigured()
+    ? await prisma.monthlyBilling.findUnique({where:{userId}}) : null;
   let userEmail = '';
   let userName = 'User';
   let avatarUrl = '';
@@ -131,7 +136,10 @@ export default async function AccountPage() {
             </div>
             <p>{activeTier === 'FREE' ? (dbUser?.subscriptionStatus === 'expired' ? 'Your previous plan has expired.' : 'No expiry date') :
               expiryFormatted ? 'Valid until ' + expiryFormatted : 'No expiry date'}</p>
-            <a className={styles.upgrade} href="/pricing">{activeTier==='FREE'?'Upgrade plan':'Change or renew plan'} <span aria-hidden="true">↗</span></a>
+            {monthly && !canReplace(monthly)
+              ? <MonthlyControls subscriptionId={monthly.subscriptionId} state={monthly.state} amount={monthly.amount}
+                  paidUntil={monthly.paidUntil?.toISOString() ?? null}/>
+              : <a className={styles.upgrade} href="/pricing">{activeTier==='FREE'?'Upgrade plan':'Change or renew plan'} <span aria-hidden="true">↗</span></a>}
           </section>
           <section className={styles.usage}>
             <h2>Daily usage</h2>

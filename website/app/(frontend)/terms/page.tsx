@@ -129,7 +129,7 @@ export default function TermsPage() {
               <li><strong>Pro Tier (₹299 / month):</strong> Includes 1,500 queries per day, dual multi-model intelligence (GPT-4o and Claude 3.5 Sonnet), priority speed, deep workspaces, and priority support.</li>
             </ul>
             <p style={{ margin: 0, color: '#e2e8f0', fontSize: '14.5px', lineHeight: '1.75' }}>
-              • <strong>Billing & Auto-Renewal:</strong> Paid subscriptions are billed in advance on a monthly recurring basis. In accordance with Reserve Bank of India (RBI) directives on recurring e-mandates, subscription charges and pre-debit notifications will be communicated to your registered payment method/email prior to any recurring deduction. You can view current pricing at any time on our <Link href="/pricing" style={{ color: '#c084fc', textDecoration: 'underline' }}>Pricing Page</Link>.
+              • <strong>Billing & Auto-Renewal:</strong> One-time purchases cover 30 days. If you choose monthly AutoPay and approve the Razorpay mandate, the first payment starts your billing period. The same amount is charged monthly for up to 60 payments unless you cancel earlier. You can turn off AutoPay in Account before your next charge. A failed payment does not extend access. See our <Link href="/pricing" style={{ color: '#c084fc', textDecoration: 'underline' }}>Pricing Page</Link> for current prices.
             </p>
           </section>
 
