@@ -139,6 +139,16 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
   }, [initialMode]);
 
   // Flip card handler
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 640px)').matches) return;
+    const pane = document.querySelector('.login-auth-pane');
+    if (!pane) return;
+    const target = pane.querySelector('.login-code-panel') || pane.querySelector('.login-flip-container');
+    if (target && (target.getBoundingClientRect().top < 0 || modalMode !== 'none' || error)) {
+      target.scrollIntoView({block:'start'});
+    }
+  }, [modalMode, isFlipped, error]);
+
   const handleFlipCard = (toSignUp: boolean) => {
     setError(null);
     playChime(toSignUp ? 620 : 440, 'triangle', 0.22);
@@ -1179,6 +1189,9 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
             {/* Glassmorphic Overlay for Forgot Password / Reset / Email Verification */}
             {modalMode !== 'none' && (
               <div
+                className="login-code-panel"
+                role="dialog"
+                aria-label={modalMode === 'verify-email' ? 'Verify email' : 'Reset password'}
                 style={{
                   position: 'absolute',
                   inset: 0,
@@ -1208,6 +1221,9 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                     type="button"
                     onClick={() => {
                       setModalMode('none');
+                      setResetCode('');
+                      setNewPassword('');
+                      setVerificationCode('');
                       setError(null);
                     }}
                     style={{
@@ -1309,7 +1325,8 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                             <input
                               type="text"
                               value={resetCode}
-                              onChange={(e) => setResetCode(e.target.value)}
+                              inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                              onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0,6))}
                               className="login-field-input"
                               placeholder="6-digit reset code"
                               required
@@ -1378,7 +1395,8 @@ export function CustomAuthFlow({ initialMode = 'signin' }: CustomAuthFlowProps) 
                             <input
                               type="text"
                               value={verificationCode}
-                              onChange={(e) => setVerificationCode(e.target.value)}
+                              inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                              onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0,6))}
                               className="login-field-input"
                               placeholder="e.g. 123456"
                               required
