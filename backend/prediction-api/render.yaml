@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: lexino-prediction-api
+    runtime: python
+    plan: free
+    rootDir: backend/prediction-api
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PREDICTION_PRIVATE_JWK
+        sync: false
+      - key: PREDICTION_SERVICE_TOKEN
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: ALLOWED_ORIGINS
+        value: https://www.lexinoai.in,https://lexinoai.in,https://chat.lexinoai.in

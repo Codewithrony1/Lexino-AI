@@ -1,0 +1,31 @@
+.page{min-height:100dvh;background:radial-gradient(ellipse at 75% 0,#10312b,transparent 42%),#070909;color:#f5f8f7;--mint:#65e3bd;--edge:1px solid #ffffff1c;padding:0 5vw}
+.wrap{max-width:1060px;margin:auto}
+.page nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0;border-bottom:var(--edge)}
+.page a{text-decoration:none;color:inherit}
+.page nav a:first-child{font-size:20px;font-weight:700;color:var(--mint)}
+.page nav a:last-child,.page p,.page footer,.page dt{font-size:14px;color:#acbcb8;line-height:1.65}
+.page header{padding:44px 0 26px}
+.page small{color:var(--mint);letter-spacing:2px;font-size:11px;font-weight:600}
+.page h1,.page h2{background:none;-webkit-text-fill-color:currentColor;line-height:1.2;margin:12px 0;font-weight:650}
+.page h1{font-size:clamp(28px,4vw,44px)}
+.page p{margin:6px 0}
+.grid,.columns,.pair{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:28px}
+.page section,.page form,.grid a{border:var(--edge);background:#101413da;border-radius:21px;padding:clamp(18px,3vw,28px);min-width:0}
+.grid a{transition:border-color .2s,background .2s}
+.grid a:hover,.grid a:focus-visible{border-color:var(--mint);background:#112520}
+.grid span{display:block;color:var(--mint);font-size:26px;margin-bottom:12px}
+.grid strong,.page legend{font-size:18px;font-weight:600}
+.page fieldset{margin:0;padding:0;min-width:0;border:0}
+.page label{display:block;margin-top:15px;font-size:13px;min-width:0}
+.page :is(input,select,button){width:100%;min-width:0;display:block;font:inherit;font-size:16px;border-radius:12px;border:var(--edge);background:#090d0c;color:white;color-scheme:dark;padding:11px;margin-top:6px;min-height:46px}
+.page :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.page button{margin-top:22px;background:var(--mint);color:#082219;font-weight:600;cursor:pointer}
+.page button:disabled{opacity:.6;cursor:wait}
+.page section{overflow-wrap:anywhere;background:linear-gradient(140deg,#10231e,#0d1010 70%)}
+.page dl div{border-top:var(--edge);padding:12px 0}
+.page dd{margin:4px 0 0}
+.page [role=alert]{color:#ffaba6}
+.page footer{padding:24px 0 40px;font-size:12px}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
+@media(max-width:520px){.pair,.grid{grid-template-columns:1fr}.grid a{padding:15px}.grid span{float:left;margin-right:14px}.grid p{margin-left:0;clear:both}.page nav a:first-child{font-size:17px}}
