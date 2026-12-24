@@ -31,6 +31,30 @@ class ConversationTests(unittest.TestCase):
             self.assertIsNone(ai.call_args.args[1])
             calc.assert_not_called()
 
+    def test_language_switch_preserves_birth_step(self):
+        context = {}
+        chat(["I need to know my future right now"], context)
+        self.assertEqual(chat(["talk to me in english"], context),
+                         "What's your date of birth? Use DD/MM/YYYY.")
+        self.assertIn("What time were you born?", chat(["01/01/2000"], context))
+        self.assertNotIn("talk to me in english", context["questions"])
+
+    def test_general_turn_after_personal_request(self):
+        with patch("interpretation.generate", return_value="Una explicación.") as generate:
+            answer = chat(["My future?", "reply in Spanish", "¿Qué significa una casa astrológica?"])
+        self.assertEqual(answer, "Una explicación.")
+        self.assertEqual(generate.call_args.args[1]["reply_language"], "Spanish")
+        self.assertNotIn("placements", generate.call_args.args[1])
+
+    def test_glossary_when_provider_unavailable(self):
+        with patch("conversation.interpret", return_value=None):
+            self.assertIn("eastern horizon", chat(["What is Lagna?"]))
+
+    def test_general_question_outside_astrology(self):
+        with patch("conversation.interpret", return_value="An explanation.") as interpret:
+            self.assertEqual(chat(["How does photosynthesis work?"]), "An explanation.")
+        self.assertIsNone(interpret.call_args.args[1])
+
     def test_personal(self):
         with patch("conversation.interpret", return_value="Interpretation"):
             answer = chat(["What is Rahu?", *PROFILE, "And in my chart?"])

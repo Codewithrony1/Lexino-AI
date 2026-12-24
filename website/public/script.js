@@ -165,7 +165,9 @@
             row.innerHTML = '<div class="message-avatar"></div><div class="message-content"></div>';
             if (role === 'user') row.firstChild.innerHTML = getUserAvatarMarkup();
             else row.firstChild.textContent = 'AI';
+            row.lastChild.dir = 'auto';
             row.lastChild.style.whiteSpace = 'pre-wrap';
+            row.lastChild.style.overflowWrap = 'anywhere';
             row.lastChild.textContent = value;
             wrapper.append(row);
             return row.lastChild;
@@ -2030,6 +2032,15 @@
         window.setAssistantMode = function(mode, options = {}) {
             if (mode !== 'predict-lai') predictionThread = null;
             window.currentAssistant = mode;
+            const modelPicker = document.querySelector('.model-selector');
+            if (modelPicker) {
+                if (mode === 'predict-lai') {
+                    closeModelMenu();
+                    modelPicker.style.setProperty('display', 'none');
+                } else {
+                    modelPicker.style.removeProperty('display');
+                }
+            }
             document.getElementById('predictMenuBtn')?.setAttribute('aria-pressed', String(mode === 'predict-lai'));
 
             const headerLogo = document.getElementById("headerLogo");
@@ -3373,30 +3384,6 @@
             selectComposerModel(composerModels[selectedValue] || 'Fast', selectedValue, true);
         }
 
-        async function revealPrediction(reply, answer) {
-            if (!reply.isConnected) return;
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                reply.textContent = answer;
-                return;
-            }
-            const words = answer.match(/\s*\S+\s*/gu) || [];
-            const interval = Math.min(85, 9000 / words.length);
-            reply.textContent = '';
-            for (let i = 0; i < words.length; i++) {
-                if (!reply.isConnected || window.currentAssistant !== 'predict-lai') return;
-                if (document.hidden) {
-                    reply.textContent = answer;
-                    return;
-                }
-                reply.textContent += words[i];
-                scrollMessagesToLatest({onlyIfNearBottom:true});
-                if (i < words.length - 1) {
-                    const pause = /[.!?]\s*$/u.test(words[i]) ? 150 : 0;
-                    await new Promise(resolve => setTimeout(resolve, interval + pause));
-                }
-            }
-        }
-
         async function sendPrediction() {
             const field = document.getElementById('messageInput');
             const text = field.value.trim();
@@ -3439,7 +3426,7 @@
                     }) : window.askPredictLAI(messages),
                     new Promise(resolve => setTimeout(resolve, 700))
                 ]);
-                await revealPrediction(reply, answer);
+                if (reply.isConnected) reply.textContent = answer;
             } catch (error) {
                 if (thread.save) {
                     reply.textContent = error.message === 'Conversation changed'
