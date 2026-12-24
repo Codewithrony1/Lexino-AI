@@ -94,7 +94,9 @@ def generate(system, context, validate):
                 with build_opener(NoRedirect).open(request, timeout=min(10, remaining)) as response:
                     output = extract(provider, json.loads(response.read(65536)))
                 if output is None:
-                    return None
+                    if provider == "GEMINI" and attempt == 0:
+                        continue
+                    break
                 answer = validate(output)
                 if answer:
                     return answer
@@ -113,12 +115,16 @@ def generate(system, context, validate):
                 log.warning("%s HTTP %d", provider, exc.code)
                 if exc.code in (408, 429) or (exc.headers or {}).get("Retry-After"):
                     break
+                if provider == "GEMINI" and 500 <= exc.code < 600 and attempt == 0:
+                    continue
                 if provider == "GEMINI":
                     break
                 if not 500 <= exc.code < 600:
                     return None
             except (OSError, HTTPException):
                 log.warning("%s transport unavailable", provider)
+                if provider == "GEMINI" and attempt == 0:
+                    continue
                 break
             except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                 log.warning("%s invalid response", provider)

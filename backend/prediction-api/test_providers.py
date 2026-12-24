@@ -45,13 +45,18 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(send.call_count, len(errors)+1)
 
     def test_errors(self, opener):
-        for errors in [[error(401), error(401)], [error(429), error(503)], [TimeoutError(), TimeoutError()]]:
+        for errors in [[error(401), error(401)], [error(429), error(503), error(503)],
+                       [TimeoutError(), TimeoutError(), TimeoutError()]]:
             opener.return_value.open.side_effect = errors
             self.assertIsNone(interpret(["Career?"], CHART))
 
     def test_retry_invalid_general_answer(self, opener):
         opener.return_value.open.side_effect = [
             error(429), reply("fallback", "Your lagna is unknown."), reply("fallback")]
+        self.assertIn("communication", interpret(["What is lagna?"], None))
+
+    def test_retry_gemini_timeout(self, opener):
+        opener.return_value.open.side_effect = [error(429), TimeoutError(), reply("fallback")]
         self.assertIn("communication", interpret(["What is lagna?"], None))
 
     def test_identity(self, opener):
