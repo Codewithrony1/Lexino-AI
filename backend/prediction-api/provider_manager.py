@@ -75,12 +75,18 @@ def generate(system, context, validate):
     serialized = json.dumps(context, ensure_ascii=False)
     for provider in ("GROQ", "GEMINI"):
         model, key = settings(provider)
-        pattern = r"[\w./-]+" if provider == "GROQ" else r"[\w.-]+"
-        if not re.fullmatch(pattern, model) or not key or not key.isascii() or not key.isprintable():
+        pattern = r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}" if provider == "GROQ" else r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
+        if (
+            not re.fullmatch(pattern, model)
+            or ".." in model
+            or not key
+            or not key.isascii()
+            or not key.isprintable()
+        ):
             log.warning("%s configuration missing or invalid", provider)
             continue
         request = request_for(provider, model, key, system, serialized)
-        for attempt in range(2 if provider == "GROQ" else 1):
+        for attempt in range(2):
             remaining = deadline - time.monotonic()
             if remaining < 1:
                 return None
@@ -93,14 +99,21 @@ def generate(system, context, validate):
                 if answer:
                     return answer
                 log.warning("%s rejected response", provider)
+                if provider == "GEMINI" and attempt == 0:
+                    request = request_for(provider, model, key, system +
+                        "\nRetry with a concise, neutral explanation in plain text. "
+                        "Avoid personal claims or definite predictions. Keep the JSON schema.", serialized)
+                    continue
                 break
             except HTTPError as exc:
                 exc.close()
                 if exc.code in (400, 401, 403, 404):
                     log.error("%s configuration or request rejected (%d)", provider, exc.code)
-                    return None
+                    break
                 log.warning("%s HTTP %d", provider, exc.code)
                 if exc.code in (408, 429) or (exc.headers or {}).get("Retry-After"):
+                    break
+                if provider == "GEMINI":
                     break
                 if not 500 <= exc.code < 600:
                     return None

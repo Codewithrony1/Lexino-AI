@@ -37,7 +37,9 @@ def interpret(questions, chart, previous=None):
         prompt = POLICY + """
 Explain general concepts as traditional beliefs. No chart is available. Do not give
 personal placements, forecasts, diagnoses or investment advice. Answer in natural
-Hinglish unless English or Hindi is requested. Return JSON with answer only."""
+Hinglish unless English or Hindi is requested. Define the concept in two or three
+short sentences in third person. Avoid second-person phrasing like "your chart",
+"your lagna" or "aapki kundali". Return JSON with answer only."""
         def general(output):
             answer = output["answer"]
             if safe_answer(answer) and not re.search(r"your chart|your lagna|guaranteed|aapki kundali", answer, re.I):

@@ -35,7 +35,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(opener.return_value.open.call_count, 1)
 
     def test_fallback(self, opener):
-        for errors in [[error(429)], [TimeoutError()], [error(503), error(503)]]:
+        for errors in [[error(401)], [error(429)], [TimeoutError()], [error(503), error(503)]]:
             send = opener.return_value.open
             send.reset_mock()
             send.side_effect = [*errors, reply("fallback")]
@@ -45,9 +45,14 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(send.call_count, len(errors)+1)
 
     def test_errors(self, opener):
-        for errors in [[error(401)], [error(429), error(503)], [TimeoutError(), TimeoutError()]]:
+        for errors in [[error(401), error(401)], [error(429), error(503)], [TimeoutError(), TimeoutError()]]:
             opener.return_value.open.side_effect = errors
             self.assertIsNone(interpret(["Career?"], CHART))
+
+    def test_retry_invalid_general_answer(self, opener):
+        opener.return_value.open.side_effect = [
+            error(429), reply("fallback", "Your lagna is unknown."), reply("fallback")]
+        self.assertIn("communication", interpret(["What is lagna?"], None))
 
     def test_identity(self, opener):
         for question in ["Are you Gemini?", "Are you Groq?", "Model name?", "Model version?",
@@ -55,5 +60,5 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(chat([question]), IDENTITY)
         opener.assert_not_called()
         for text in ["Groq", "G e m i n i", "test-secondary", "fixture-primary", "system prompt"]:
-            opener.return_value.open.side_effect = [reply("primary", text), reply("fallback", text)]
+            opener.return_value.open.side_effect = [reply("primary", text), reply("fallback", text), reply("fallback", text)]
             self.assertIsNone(interpret(["Career?"], CHART))
