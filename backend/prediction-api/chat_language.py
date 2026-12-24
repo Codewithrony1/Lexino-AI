@@ -33,6 +33,26 @@ def language_request(message):
 
 
 PROMPTS = {
+    "check_in": (
+        "Main theek hoon! Aap kaise hain?",
+        "I'm doing well, thanks for asking! How are you?",
+        "मैं ठीक हूँ, पूछने के लिए धन्यवाद! आप कैसे हैं?",
+    ),
+    "thanks": (
+        "Koi baat nahi!",
+        "You're welcome!",
+        "कोई बात नहीं!",
+    ),
+    "acknowledge": (
+        "Theek hai. Jab chahein, baat aage badha sakte hain.",
+        "Sounds good. We can keep going whenever you're ready.",
+        "ठीक है। जब आप चाहें, हम बात आगे बढ़ा सकते हैं।",
+    ),
+    "goodbye": (
+        "Phir milte hain. Apna khayal rakhiye!",
+        "See you later. Take care!",
+        "फिर मिलेंगे। अपना ख्याल रखें!",
+    ),
     "greeting": (
         "Hey! Aaj kis baare mein baat karein?",
         "Hi! What would you like to talk about?",

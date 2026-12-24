@@ -20,7 +20,7 @@ UNSUPPORTED = re.compile(
 PERSONAL = re.compile(r"\b(?:my|mine|me|i|mera|meri|mere|mujhe|apni|मेरी|मेरा|मेरे)\b")
 GENERAL = re.compile(r"\b(?:what (?:is|are|does)|how (?:do|does)|meaning|explain|define|difference between|in astrology|generally|kya hai|matlab|samjhao|qué (?:es|significa)|qu'est-ce|que signifie|was (?:ist|bedeutet))\b|मतलब|क्या है|समझाओ|とは|是什么|ما معنى")
 CHART_REQUEST = re.compile(r"\b(?:kundali|kundli|birth chart|natal chart|horoscope|my future|predict my|mera bhavishya)\b|कुंडली|मेरा भविष्य")
-FOLLOW_UP = re.compile(r"^(?:and|also|what about|aur|phir|why|how|when|kyun|kab|continue)\b")
+FOLLOW_UP = re.compile(r"^(?:and|also|what about|aur|phir|continue)\b|^(?:why|how|when|kyun|kab)\s*[?!.]*$")
 UNKNOWN_TIME = re.compile(r"(?:time|samay|समय).*(?:unknown|nahi|nhi|नहीं|unsure)|(?:don't know|do not know|unknown|unsure|no birth).*time", re.I)
 
 

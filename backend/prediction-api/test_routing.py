@@ -39,6 +39,15 @@ class ConversationTests(unittest.TestCase):
         self.assertIn("What time were you born?", chat(["01/01/2000"], context))
         self.assertNotIn("talk to me in english", context["questions"])
 
+    def test_small_talk_does_not_interrupt_pending_chart(self):
+        context = {}
+        chat(["My future?", "reply in English"], context)
+        self.assertIn("How are you?", chat(["Hey, how are you?"], context))
+        self.assertEqual(chat(["Thanks!"], context), "You're welcome!")
+        self.assertEqual(chat(["Bye."], context), "See you later. Take care!")
+        self.assertEqual(context["questions"], ["My future?"])
+        self.assertIn("What time were you born?", chat(["01/01/2000"], context))
+
     def test_general_turn_after_personal_request(self):
         with patch("interpretation.generate", return_value="Una explicación.") as generate:
             answer = chat(["My future?", "reply in Spanish", "¿Qué significa una casa astrológica?"])

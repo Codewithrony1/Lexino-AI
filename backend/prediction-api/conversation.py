@@ -12,7 +12,18 @@ from routing import route, UNKNOWN_TIME
 from identity_policy import IDENTITY, IDENTITY_QUERY
 from chat_language import language_request, localize, prompt
 
-GREETING = re.compile(r"(?:hi|hello|hey|namaste|namaskar|hola|bonjour|नमस्ते)[.! ]*", re.I)
+SMALL_TALK = {
+    "greeting": re.compile(r"(?:hi|hello|hey|namaste|namaskar|hola|bonjour|नमस्ते|good morning|good evening)", re.I),
+    "check_in": re.compile(r"(?:(?:hi|hello|hey)[,! ]+)?(?:how are you(?: doing)?|how(?:'s| is) it going|what(?:'s| is) up|(?:aap|tum) kaise ho|आप कैसे हैं)", re.I),
+    "thanks": re.compile(r"(?:thanks(?: a lot)?|thank you(?: so much)?|shukriya|dhanyavaad|धन्यवाद|gracias|merci)", re.I),
+    "acknowledge": re.compile(r"(?:ok(?:ay)?|got it|cool|nice|sounds good|theek hai|ठीक है)", re.I),
+    "goodbye": re.compile(r"(?:bye|goodbye|see you(?: later)?|good night|alvida|अलविदा|adiós|au revoir)", re.I),
+}
+
+
+def small_talk(message):
+    text = message.strip(" .!?।")
+    return next((kind for kind, pattern in SMALL_TALK.items() if pattern.fullmatch(text)), None)
 GLOSSARY = {
     "lagna|ascendant": "Lagna, also called the Ascendant, is the zodiac sign rising on the eastern horizon at the time and place of birth.",
     "rashi": "Rashi means zodiac sign. In Jyotish, Janma Rashi refers to the sign occupied by the Moon at birth.",
@@ -64,7 +75,7 @@ def chat(messages, context=None):
             language = preference
             context["language"] = language
             continue
-        if GREETING.fullmatch(text):
+        if small_talk(text):
             continue
         if IDENTITY_QUERY.search(text):
             continue
@@ -114,8 +125,9 @@ def chat(messages, context=None):
                 questions.append(text[:400])
     if IDENTITY_QUERY.search(messages[-1]):
         return localize(IDENTITY, language, hindi="मैं Predict LAIs हूँ, आपका ज्योतिष सहायक।")
-    if GREETING.fullmatch(messages[-1].strip()):
-        return prompt("greeting", language)
+    casual = small_talk(messages[-1])
+    if casual:
+        return prompt(casual, language)
     intent = route(questions)
     if len(questions) > 6:
         questions = [questions[intent.anchor], *questions[-5:]] if intent.anchor < len(questions)-5 else questions[-6:]

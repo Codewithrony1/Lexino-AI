@@ -37,6 +37,7 @@ def interpret(questions, chart, previous=None, language=None):
         astrology = bool(re.search(r"\b(?:astrology|zodiac|gemini sign|horoscope)\b", questions[intent.anchor], re.I))
         prompt = POLICY + """
 Answer the latest general question directly. Use the earlier turns to resolve references.
+For everyday conversation, respond naturally and briefly without redirecting to astrology.
 Give concise explanations, including for general questions outside astrology. Describe
 astrological beliefs as traditions. No chart is available, so do not request birth
 details, invent personal placements, predict personal outcomes, or give medical,
