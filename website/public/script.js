@@ -2092,7 +2092,7 @@
         }
 
         window.laiConfig = {
-            "timetable-lai": true,
+            "timetable-lai": false,
             "predict-lai": false,
             "explore-lais": true
         };
@@ -2119,15 +2119,14 @@
             }
 
             if (timetableBtn) {
-                const active = window.laiConfig["timetable-lai"] !== false;
-                timetableBtn.style.opacity = active ? "1" : "0.45";
-                timetableBtn.title = active ? "" : "Timetable LAI (Deactivated)";
+                timetableBtn.style.cursor = "default";
+                timetableBtn.title = "Timetable LAIs · Coming soon";
             }
 
             if (exploreBtn) {
                 const active = window.laiConfig["explore-lais"] !== false;
                 exploreBtn.style.opacity = active ? "1" : "0.45";
-                timetableBtn.title = active ? "" : "Explore LAIs (Deactivated)";
+                exploreBtn.title = active ? "" : "Explore LAIs (Deactivated)";
             }
         }
 
@@ -2144,6 +2143,7 @@
         }
 
         window.triggerLAIMode = function(mode) {
+            if (mode === 'timetable-lai') return;
             if (mode === 'predict-lai' && (window.laiConfig?.predictionPreview || window.laiConfig?.[mode] === true)) {
                 if (document.getElementById('sidebar')?.dataset.drawer === 'open') closeSidebar();
                 if (window.currentAssistant !== mode) startNewChat({mode});

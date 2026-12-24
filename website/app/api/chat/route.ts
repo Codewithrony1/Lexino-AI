@@ -93,8 +93,9 @@ export async function POST(request: Request) {
     // Server-side deactivation check for LAI models (using in-memory cached config)
     const config = getCachedLaiConfig();
 
-    if (selectedModel === 'timetable-ai' && config['timetable-lai'] === false) {
-      return NextResponse.json({ error: 'The Timetable LAI is currently deactivated by the administrator for system maintenance.' }, { status: 403 });
+    if (selectedModel === 'timetable-ai' ||
+        (typeof parsedBody.activeAssistant === 'string' && parsedBody.activeAssistant.trim() === 'timetable-lai')) {
+      return NextResponse.json({ error: 'Timetable LAIs is coming soon.' }, { status: 403 });
     }
     if (selectedModel === 'predict-lai' && config['predict-lai'] === false) {
       return NextResponse.json({ error: 'The Predict LAI is currently deactivated by the administrator for system maintenance.' }, { status: 403 });
