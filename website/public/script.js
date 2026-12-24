@@ -2094,7 +2094,7 @@
         window.laiConfig = {
             "timetable-lai": false,
             "predict-lai": false,
-            "explore-lais": true
+            "explore-lais": false
         };
 
         function updateLaiMenuUI() {
@@ -2124,9 +2124,8 @@
             }
 
             if (exploreBtn) {
-                const active = window.laiConfig["explore-lais"] !== false;
-                exploreBtn.style.opacity = active ? "1" : "0.45";
-                exploreBtn.title = active ? "" : "Explore LAIs (Deactivated)";
+                exploreBtn.style.cursor = "default";
+                exploreBtn.title = "Explore LAIs · Coming soon";
             }
         }
 
@@ -2143,7 +2142,7 @@
         }
 
         window.triggerLAIMode = function(mode) {
-            if (mode === 'timetable-lai') return;
+            if (mode === 'timetable-lai' || mode === 'explore-lais') return;
             if (mode === 'predict-lai' && (window.laiConfig?.predictionPreview || window.laiConfig?.[mode] === true)) {
                 if (document.getElementById('sidebar')?.dataset.drawer === 'open') closeSidebar();
                 if (window.currentAssistant !== mode) startNewChat({mode});
