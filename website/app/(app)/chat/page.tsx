@@ -1,3 +1,4 @@
+import { PredictionTransport } from '@/components/chat/PredictionTransport';
 import type { Metadata } from 'next';
 import { auth, currentUser } from '@/lib/firebaseServer';
 import { redirect } from 'next/navigation';
@@ -375,6 +376,7 @@ export default async function ChatPage() {
         data-user={JSON.stringify(userData)}
       />
       <ChatUserButtonMount />
+      <PredictionTransport account={authResult.userId} />
       <ClientScriptLoader
         scripts={[
           'https://cdn.jsdelivr.net/npm/marked/marked.min.js',

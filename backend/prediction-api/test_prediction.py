@@ -85,7 +85,9 @@ class PredictionTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
                         asyncio.run(start())
                     self.assertEqual(health().status_code, 503)
-        self.assertEqual(health(), {"status": "ok"})
+        response = health()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.body, b'{"status":"ok"}')
 
     def test_previews(self):
         for category in ["daily","love","finance","career","numerology"]:

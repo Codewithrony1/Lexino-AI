@@ -139,6 +139,92 @@
         let currentProfile = { ...defaultProfile };
         let currentWallpaper = "none";
         let chatSessions = [];
+        let predictionHistory = [];
+        let predictionThread = null;
+        let historyVersion = 0;
+
+        async function refreshPredictions() {
+            if (!window.predictionMemory) return;
+            const version = ++historyVersion;
+            try {
+                const rows = await window.predictionMemory({action:'recent'});
+                if (version !== historyVersion) return;
+                predictionHistory = rows.map(row => ({...row, prediction:true}));
+                renderChatHistory();
+            } catch {
+                if (version === historyVersion) {
+                    predictionHistory = [];
+                    renderChatHistory();
+                }
+            }
+        }
+
+        function predictionBubble(wrapper, role, value) {
+            const row = document.createElement('div');
+            row.className = 'message ' + role;
+            row.innerHTML = '<div class="message-avatar"></div><div class="message-content"></div>';
+            if (role === 'user') row.firstChild.innerHTML = getUserAvatarMarkup();
+            else row.firstChild.textContent = 'AI';
+            row.lastChild.style.whiteSpace = 'pre-wrap';
+            row.lastChild.textContent = value;
+            wrapper.append(row);
+            return row.lastChild;
+        }
+
+        async function openPrediction(id) {
+            if (!window.laiConfig?.predictionPreview && !window.laiConfig?.['predict-lai']) return;
+            const previous = predictionThread;
+            const active = activeChatId;
+            try {
+                const saved = await window.predictionMemory({action:'open', thread:id});
+                if (previous !== predictionThread || active !== activeChatId) return;
+                if (isTempMode) setTempMode(false);
+                startNewChat({mode:'predict-lai'});
+                predictionThread = {id, revision:saved.revision, save:true};
+                const panel = getMessagesDiv();
+                panel.replaceChildren();
+                const wrapper = createMessagesWrapper(panel);
+                for (const turn of saved.turns) {
+                    predictionBubble(wrapper, 'user', turn.message);
+                    predictionBubble(wrapper, 'ai', turn.answer);
+                }
+                renderChatHistory();
+                scrollMessagesToLatest({force:true});
+                if (document.getElementById('sidebar')?.dataset.drawer === 'open') closeSidebar();
+            } catch {
+                alert('Could not open this prediction. Please refresh your chats.');
+                refreshPredictions();
+            }
+        }
+
+        function sanitizeSessionHtml(rawHtml) {
+            if (!rawHtml || typeof rawHtml !== 'string') return '';
+            if (window.AIMessageRenderer && typeof window.AIMessageRenderer.sanitizeHtml === 'function') {
+                return window.AIMessageRenderer.sanitizeHtml(rawHtml);
+            }
+            if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                return window.DOMPurify.sanitize(rawHtml, {
+                    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style', 'link', 'meta', 'base'],
+                    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'srcdoc'],
+                });
+            }
+            return '';
+        }
+
+        async function removePrediction(id) {
+            if (!confirm('Delete this prediction chat and any saved birth profile linked to it?')) return;
+            try {
+                const cached = predictionHistory.find(t => t.id === id);
+                const revision = (cached && Number.isInteger(cached.revision) && cached.revision > 0)
+                    ? cached.revision
+                    : (await window.predictionMemory({action:'open', thread:id})).revision;
+                await window.predictionMemory({action:'delete', thread:id, revision});
+                if (predictionThread?.id === id) startNewChat({mode:'predict-lai'});
+                await refreshPredictions();
+            } catch {
+                alert('Could not delete this chat. Please refresh and try again.');
+            }
+        }
         let activeChatId = null;
         let previousNormalChatId = null;
         let chatSearchQuery = "";
@@ -1439,6 +1525,7 @@
             closeProfileModal();
         }
 
+        const predictLogo = 'Predict <sup class="logo-sup">LAIs</sup>';
         function getEmptyStateMarkup() {
             if (window.currentAssistant === "timetable-lai") {
                 return `
@@ -1473,23 +1560,16 @@
                 ? 'Temporary chat is active. This conversation will not be saved.'
                 : 'How can I help you today?';
 
+            const suggestions = window.currentAssistant === 'predict-lai'
+                ? ['When will I meet my partner?', 'Which career suits me?', 'Will my finances improve?', 'What does this year hold for me?']
+                : ['Explain quantum computing', 'Write a business proposal', 'Brainstorm startup ideas', 'Review this code'];
+
             return `
                 <div class="empty-state" id="emptyState">
-                    <h2>LE<span class="logo-x">X</span>INO<sup class="logo-sup">AI</sup></h2>
+                    <h2>${window.currentAssistant === "predict-lai" ? predictLogo : 'LE<span class="logo-x">X</span>INO<sup class="logo-sup">AI</sup>'}</h2>
                     <p>${subtitle}</p>
                     <div class="suggestion-chips">
-                        <div class="chip" onclick="useSuggestion('Explain quantum computing')">
-                            Explain quantum computing
-                        </div>
-                        <div class="chip" onclick="useSuggestion('Write a business proposal')">
-                            Write a business proposal
-                        </div>
-                        <div class="chip" onclick="useSuggestion('Brainstorm startup ideas')">
-                            Brainstorm startup ideas
-                        </div>
-                        <div class="chip" onclick="useSuggestion('Review this code')">
-                            Review this code
-                        </div>
+                        ${suggestions.map(text => `<div class="chip" onclick="useSuggestion(this.textContent)">${text}</div>`).join('')}
                     </div>
                 </div>
             `;
@@ -1548,7 +1628,8 @@
             const history = getHistoryContainer();
             if (!history) return;
 
-            const sessions = getOrderedChatSessions();
+            const sessions = [...getOrderedChatSessions(), ...predictionHistory]
+                .sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || b.updatedAt-a.updatedAt);
 
             history.innerHTML = "";
             if (sessions.length === 0) {
@@ -1593,6 +1674,26 @@
                             <button class="chat-item-options" onclick="openChatOptionsFromButton(event)" aria-label="Chat options">...</button>
                         </span>
                     `;
+                    if (session.prediction) {
+                        item.classList.toggle('active', predictionThread?.id === session.id);
+                        const icon = document.querySelector('#predictMenuBtn .icon')?.cloneNode(true);
+                        if (icon) {
+                            icon.setAttribute('aria-label','Predict LAIs');
+                            item.prepend(icon);
+                        }
+                        const button = item.querySelector('button');
+                        button.removeAttribute('onclick');
+                        button.setAttribute('aria-label','Delete prediction chat');
+                        button.title = 'Delete prediction chat';
+                        button.textContent = '×';
+                        button.onclick = event => {
+                            event.stopPropagation();
+                            removePrediction(session.id);
+                        };
+                        item.onclick = () => openPrediction(session.id);
+                        groupEl.appendChild(item);
+                        return;
+                    }
                     item.title = session.title || "New chat";
                     item.onclick = (event) => {
                         if (event && event.target && event.target.closest('.chat-item-options')) {
@@ -1867,7 +1968,7 @@
                 }
             } else if (mode === 'predict-lai') {
                 if (iconEl) iconEl.textContent = "🔮";
-                if (titleEl) titleEl.textContent = "Predict LAI";
+                if (titleEl) titleEl.textContent = "Predict LAIs";
                 if (subtitleEl) subtitleEl.textContent = "Your AI Prediction Engine";
                 if (featuresEl) {
                     featuresEl.innerHTML = `
@@ -1927,7 +2028,9 @@
         }
 
         window.setAssistantMode = function(mode, options = {}) {
+            if (mode !== 'predict-lai') predictionThread = null;
             window.currentAssistant = mode;
+            document.getElementById('predictMenuBtn')?.setAttribute('aria-pressed', String(mode === 'predict-lai'));
 
             const headerLogo = document.getElementById("headerLogo");
             const headerSubtitle = document.getElementById("headerSubtitle");
@@ -1951,7 +2054,7 @@
                 applyModelAccent("timetable-ai");
             } else {
                 if (headerLogo) {
-                    headerLogo.innerHTML = 'LE<span class="logo-x">X</span>INO<sup class="logo-sup">AI</sup>';
+                    headerLogo.innerHTML = mode === 'predict-lai' ? predictLogo : 'LE<span class="logo-x">X</span>INO<sup class="logo-sup">AI</sup>';
                     headerLogo.style.background = "linear-gradient(110deg, #10a37f 0%, #34d399 28%, #d1fae5 43%, #ffffff 50%, #86efac 57%, #10a37f 78%, #0d8c6d 100%)";
                     headerLogo.style.backgroundSize = "260% 100%";
                     headerLogo.style.webkitBackgroundClip = "text";
@@ -1989,10 +2092,19 @@
             const exploreBtn = document.getElementById("exploreMenuBtn");
 
             if (predictBtn) {
-                const active = window.laiConfig["predict-lai"] !== false;
+                const active = window.laiConfig["predict-lai"] === true || window.laiConfig.predictionPreview === true;
+                predictBtn.setAttribute('role','button');
+                predictBtn.setAttribute('aria-pressed',String(window.currentAssistant === 'predict-lai'));
+                predictBtn.tabIndex = active ? 0 : -1;
+                predictBtn.onkeydown = event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        predictBtn.click();
+                    }
+                };
                 predictBtn.style.opacity = active ? "1" : "0.45";
                 predictBtn.style.pointerEvents = active ? "auto" : "none";
-                predictBtn.title = active ? "" : "Predict LAI (Deactivated)";
+                predictBtn.title = active ? "" : "Predict LAIs (Deactivated)";
             }
 
             if (timetableBtn) {
@@ -2021,14 +2133,20 @@
         }
 
         window.triggerLAIMode = function(mode) {
+            if (mode === 'predict-lai' && (window.laiConfig?.predictionPreview || window.laiConfig?.[mode] === true)) {
+                if (document.getElementById('sidebar')?.dataset.drawer === 'open') closeSidebar();
+                if (window.currentAssistant !== mode) startNewChat({mode});
+                document.getElementById('messageInput')?.focus({preventScroll:true});
+                return;
+            }
             // Admin toggle override check
             if (mode !== 'default' && window.laiConfig && window.laiConfig[mode] === false) {
-                alert(`The ${mode === 'predict-lai' ? 'Predict LAI' : (mode === 'timetable-lai' ? 'Timetable LAI' : 'Explore LAIs')} agent is currently deactivated by the administrator for system maintenance.`);
+                alert(`The ${mode === 'predict-lai' ? 'Predict LAIs' : (mode === 'timetable-lai' ? 'Timetable LAI' : 'Explore LAIs')} agent is currently deactivated by the administrator for system maintenance.`);
                 return;
             }
 
             const tier = window.lexinoUserTier || "FREE";
-            
+
             if (mode === 'default') {
                 startNewChat({ mode: 'default' });
                 return;
@@ -2466,7 +2584,7 @@
         }
 
         function saveChatState() {
-            if (isTempMode) return;
+            if (isTempMode || window.currentAssistant === 'predict-lai') return;
 
             const messagesDiv = getMessagesDiv();
             if (!messagesDiv) return;
@@ -2727,7 +2845,11 @@
             uploadedFiles = [];
             displayUploaded();
 
-            if (!isTempMode) {
+            if (targetMode === 'predict-lai') {
+                predictionThread = {id:crypto.randomUUID(), revision:0, save:null};
+                activeChatId = null;
+                currentConversation = [];
+            } else if (!isTempMode) {
                 const newSession = {
                     id: createSessionId(),
                     html: messagesDiv ? messagesDiv.innerHTML : '',
@@ -3251,7 +3373,90 @@
             selectComposerModel(composerModels[selectedValue] || 'Fast', selectedValue, true);
         }
 
+        async function revealPrediction(reply, answer) {
+            if (!reply.isConnected) return;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                reply.textContent = answer;
+                return;
+            }
+            const words = answer.match(/\s*\S+\s*/gu) || [];
+            const interval = Math.min(85, 9000 / words.length);
+            reply.textContent = '';
+            for (let i = 0; i < words.length; i++) {
+                if (!reply.isConnected || window.currentAssistant !== 'predict-lai') return;
+                if (document.hidden) {
+                    reply.textContent = answer;
+                    return;
+                }
+                reply.textContent += words[i];
+                scrollMessagesToLatest({onlyIfNearBottom:true});
+                if (i < words.length - 1) {
+                    const pause = /[.!?]\s*$/u.test(words[i]) ? 150 : 0;
+                    await new Promise(resolve => setTimeout(resolve, interval + pause));
+                }
+            }
+        }
+
+        async function sendPrediction() {
+            const field = document.getElementById('messageInput');
+            const text = field.value.trim();
+            const panel = document.getElementById('chatMessages');
+            if (!text || panel.querySelector('[data-predict-busy]')) return;
+            if (!window.laiConfig?.predictionPreview && !window.laiConfig?.['predict-lai']) return;
+            if (uploadedFiles.length || text.length > 400) {
+                field.setCustomValidity('Please send text only, up to 400 characters.');
+                field.reportValidity();
+                field.setCustomValidity('');
+                return;
+            }
+            panel.querySelector('#emptyState')?.remove();
+            const wrapper = panel.querySelector('.messages-wrapper') || createMessagesWrapper(panel);
+            if (!predictionThread) predictionThread = {id:crypto.randomUUID(), revision:0, save:null};
+            const thread = predictionThread;
+            if (thread.save === null) {
+                const scope = location.pathname === '/prediction-preview' ? 'this browser preview' : 'your account';
+                thread.save = !isTempMode && !!window.predictionMemory &&
+                    confirm('Save this chat and remember your birth details for future Predict LAIs chats on ' + scope + '? Cancel keeps this chat temporary.');
+            }
+            predictionBubble(wrapper, 'user', text);
+            field.value = '';
+            autoResize(field);
+            updateComposerState();
+            const reply = predictionBubble(wrapper, 'ai', '…');
+            reply.dataset.predictBusy = 'true';
+            scrollMessagesToLatest({force:true});
+            try {
+                const turns = Array.from(wrapper.querySelectorAll('.user .message-content'),el=>el.textContent);
+                const messages = turns.length > 8 ? [...turns.slice(0,4), ...turns.slice(-4)] : turns;
+                const [answer] = await Promise.all([
+                    thread.save ? window.predictionMemory({
+                        action:'send', thread:thread.id, consent:true, message:text,
+                        revision:thread.revision, request_id:crypto.randomUUID()
+                    }).then(saved => {
+                        thread.revision = saved.revision;
+                        refreshPredictions();
+                        return saved.answer;
+                    }) : window.askPredictLAI(messages),
+                    new Promise(resolve => setTimeout(resolve, 700))
+                ]);
+                await revealPrediction(reply, answer);
+            } catch (error) {
+                if (thread.save) {
+                    reply.textContent = error.message === 'Conversation changed'
+                        ? 'This chat changed. Reopen it from Recent to continue.'
+                        : 'Could not confirm saving this message. Check Recent before retrying.';
+                    refreshPredictions();
+                } else {
+                    reply.textContent = 'Predict LAIs could not complete this request. Please try again.';
+                }
+            } finally {
+                delete reply.dataset.predictBusy;
+                if (reply.isConnected) scrollMessagesToLatest({onlyIfNearBottom:true});
+            }
+        }
+
         async function sendMessage() {
+            if (window.currentAssistant === 'predict-lai') return sendPrediction();
             if (checkClientSideRateLimit()) return;
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
@@ -4175,6 +4380,7 @@
         syncComposerModelFromSelect();
         updateComposerState();
         loadChatState();
+        refreshPredictions();
 
         function checkPaymentSuccessNotification() {
             try {

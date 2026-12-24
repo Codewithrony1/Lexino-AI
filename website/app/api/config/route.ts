@@ -6,7 +6,7 @@ const CONFIG_FILE = path.join(process.cwd(), 'lai-config.json');
 
 const defaultConfig = {
   'timetable-lai': true,
-  'predict-lai': false,
+  'predict-lai': true,
   'explore-lais': true
 };
 

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { CompactEncrypt, compactDecrypt, importJWK, base64url } from 'jose';
+import { predictionRequest } from '@/lib/predictionTransport';
 import { useEffect, useState, type FormEvent } from 'react';
 import { categories } from './categories';
 import s from './prediction.module.css';
@@ -28,27 +28,19 @@ export default function Form({category}:{category?:string}) {
     setError('');
     setResult(undefined);
     try {
-      const config = await fetch('/prediction/submit',{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(10000)});
-      if (!config.ok) throw Error();
-      const publicKey = await importJWK(await config.json(),'RSA-OAEP-256');
-      const reply = crypto.getRandomValues(new Uint8Array(32));
-      const message = JSON.stringify({data:{...data,category:choice},reply:base64url.encode(reply),issued:Math.floor(Date.now()/1000)});
-      const body = await new CompactEncrypt(new TextEncoder().encode(message))
-        .setProtectedHeader({alg:'RSA-OAEP-256',enc:'A256GCM'}).encrypt(publicKey);
-      const response = await fetch('/prediction/submit',{
-        method:'POST',headers:{'Content-Type':'application/jose'},credentials:'omit',
-        referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',body,signal:AbortSignal.timeout(50000)
-      });
-      if (response.status===422) return setError('Check your name, date, time and place of birth.');
-      if (!response.ok) throw Error();
-      const {plaintext}=await compactDecrypt(await response.text(),reply,{
-        keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']
-      });
-      const {result:r,category:key} = JSON.parse(new TextDecoder().decode(plaintext));
+      const {result:r,category:key} = await predictionRequest({...data,category:choice});
+      if (key==='kundali' && choice===key && r?.planets) {
+        const details:Record<string,string> = {Rashi:r.rashi,Lagna:r.lagna,Nakshatra:r.nakshatra};
+        for (const [planet,position] of Object.entries(r.planets as Record<string,{degree:number;rashi:string}>)) {
+          details[planet]=position.rashi+' · '+position.degree.toFixed(4)+'°';
+        }
+        return setResult({sample:false,title:'Lahiri · Sidereal longitude',details});
+      }
       if (key!==choice || typeof r?.title!=='string' || typeof r.sample!=='boolean' ||
         !r.details || !Object.values(r.details).every(v=>typeof v==='string')) throw Error();
       setResult(r);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === "Invalid birth details") return setError("Check your date, time and city. Try Mumbai, IN for example.");
       setError('The prediction service is unavailable. Please try again in a moment.');
     } finally {setBusy(false)}
   }
@@ -85,7 +77,7 @@ export default function Form({category}:{category?:string}) {
           {busy?<p role="status">Prediction calculate ho raha hai...</p>:error?<p role="alert">{error}</p>:result?
             <><h2>{result.title}</h2>{result.sample && <p>Illustration only. These values are not calculated from your birth details.</p>}
             <dl>{Object.entries(result.details).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></>:
-            <><h2>{selected[2]}</h2><p>Preview the report with fictional details. The calculator currently returns sample data.</p></>}
+            <><h2>{selected[2]}</h2><p>{choice==='kundali'?'Calculate your Moon sign, ascendant, nakshatra and planetary longitudes from 0° Aries.':'This category currently returns sample data.'}</p></>}
         </section>
       </div>
       <footer>Astrology and numerology are traditional beliefs without scientific predictive validation. Outcomes are uncertain. Financial examples are educational only.</footer>
