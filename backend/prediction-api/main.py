@@ -15,10 +15,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from jyotish.calculator import calculate_prediction
+from contextlib import asynccontextmanager
+from jyotish.calculator import calculate_prediction, validate_ephemeris
+from previews import preview
+from memory import MemoryRequest, Conflict, memory
+from conversation import chat, locate
+from starlette.concurrency import run_in_threadpool
 
 load_dotenv()
-app = FastAPI(title="Lexino Prediction API")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    await run_in_threadpool(validate_ephemeris)
+    yield
+
+
+app = FastAPI(title="Lexino Prediction API", lifespan=lifespan)
 origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3011")
 app.add_middleware(
     CORSMiddleware,
@@ -28,13 +41,21 @@ app.add_middleware(
 )
 
 
+class ChatData(BaseModel):
+    category: Literal["chat"]
+    messages: list[str] = Field(min_length=1, max_length=8)
+
+
 class BirthData(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     name: str = Field(min_length=1, max_length=100)
     dob: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     birth_time: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
-    birth_place: str = Field(min_length=1, max_length=160)
-    category: Literal["kundali", "numerology", "career", "love", "finance", "daily"]
+    birth_place: str | None = Field(default=None, min_length=1, max_length=160)
+    lat: float | None = Field(default=None, gt=-90, lt=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    timezone: str = Field(default="Asia/Kolkata", max_length=64, pattern=r"^[A-Za-z0-9_+/-]+$")
+    category: Literal["kundali", "numerology", "career", "love", "finance", "daily"] = "kundali"
     period: Literal["daily", "weekly", "monthly"] = "daily"
 
     @field_validator("dob")
@@ -52,6 +73,10 @@ async def invalid_input(request: Request, exc: RequestValidationError):
 
 @app.get("/health")
 def health():
+    try:
+        validate_ephemeris()
+    except Exception:
+        return JSONResponse({"status": "unavailable"}, status_code=503)
     return {"status": "ok"}
 
 
@@ -85,17 +110,37 @@ async def predict(request: Request):
         payload = json.loads(envelope.payload)
         if abs(time.time() - int(payload["issued"])) > 180:
             raise ValueError()
-        data = BirthData.model_validate(payload["data"])
+        schema = {"chat": ChatData, "memory": MemoryRequest}.get(payload["data"].get("category"), BirthData)
+        data = schema.model_validate(payload["data"])
         reply = jwk.JWK(kty="oct", k=payload["reply"])
         if len(base64url_decode(payload["reply"])) != 32:
             raise ValueError()
     except Exception:
         return Response(status_code=422, headers=headers)
     try:
-        result = calculate_prediction(data.model_dump())
+        if isinstance(data, MemoryRequest):
+            owner = request.headers.get("x-prediction-owner")
+            if not owner:
+                return Response(status_code=401, headers=headers)
+            result = await run_in_threadpool(memory, owner, data)
+        elif isinstance(data, ChatData):
+            result = await run_in_threadpool(chat, data.messages)
+        elif data.category == "kundali":
+            inputs = data.model_dump()
+            if data.lat is None and data.lon is None and data.birth_place:
+                inputs.update(await run_in_threadpool(locate, data.birth_place))
+            elif data.lat is None or data.lon is None:
+                return Response(status_code=422, headers=headers)
+            result = await run_in_threadpool(calculate_prediction, inputs)
+        else:
+            result = preview(data.model_dump())
         message = json.dumps({"category": data.category, "result": result}).encode()
         encrypted = jwe.JWE(message, protected={"alg":"dir","enc":"A256GCM"})
         encrypted.add_recipient(reply)
         return Response(encrypted.serialize(compact=True), media_type="application/jose", headers=headers)
+    except Conflict:
+        return Response(status_code=409, headers=headers)
+    except ValueError:
+        return Response(status_code=422, headers=headers)
     except Exception:
-        return Response(status_code=500, headers=headers)
+        return Response(status_code=503, headers=headers)

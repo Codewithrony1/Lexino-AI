@@ -4,15 +4,29 @@ services:
     runtime: python
     plan: free
     rootDir: backend/prediction-api
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.txt && python prepare_ephemeris.py
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
+      - key: GROQ_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
       - key: PREDICTION_PRIVATE_JWK
         sync: false
       - key: PREDICTION_SERVICE_TOKEN
         sync: false
       - key: PYTHON_VERSION
-        value: "3.12.10"
+        value: "3.11.14"
+      - key: EPHE_PATH
+        value: ephe
       - key: ALLOWED_ORIGINS
         value: https://www.lexinoai.in,https://lexinoai.in,https://chat.lexinoai.in
+      - key: PREDICTION_STORAGE_KEY
+        sync: false
+      - key: PREDICTION_DATABASE_URL
+        sync: false

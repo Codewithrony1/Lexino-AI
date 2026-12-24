@@ -1,3 +1,5 @@
 .venv/
+/ephe/
 __pycache__/
 .env
+/.prediction.sqlite*
